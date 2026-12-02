@@ -1,0 +1,335 @@
+namespace CleanerPro.Core;
+
+/// <summary>
+/// Catálogo de tudo o que pode ser limpo. Para adicionar um novo alvo,
+/// basta incluir uma nova <see cref="CleanupCategory"/> aqui.
+/// </summary>
+public static class CategoryCatalog
+{
+    private static readonly string[] WindowsUpdateServices = ["wuauserv", "bits", "dosvc"];
+
+    private static readonly string[] ChromiumProfileCaches =
+    [
+        "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
+        "Media Cache", @"Service Worker\CacheStorage", @"Service Worker\ScriptCache"
+    ];
+
+    private static readonly string[] ChromiumRootCaches = ["GrShaderCache", "ShaderCache", "GraphiteDawnCache"];
+
+    private static string X(string path) => PathUtil.Expand(path);
+
+    private static bool AnyDir(params string[] paths) => paths.Any(p => Directory.Exists(X(p)));
+
+    private static Func<IEnumerable<string>> Subs(string root, params string[] subs) =>
+        () => subs.Select(s => Path.Combine(X(root), s));
+
+    /// <summary>Pastas de cache de todos os perfis de um navegador baseado em Chromium.</summary>
+    private static IEnumerable<string> ChromiumCaches(string userDataRoot, bool rootIsProfile = false)
+    {
+        var root = X(userDataRoot);
+        if (!Directory.Exists(root)) return [];
+
+        var profiles = new List<string> { Path.Combine(root, "Default"), Path.Combine(root, "Guest Profile") };
+        if (rootIsProfile) profiles.Add(root);
+        try { profiles.AddRange(Directory.EnumerateDirectories(root, "Profile *")); } catch { /* ignorado */ }
+
+        var result = new List<string>();
+        foreach (var profile in profiles.Where(Directory.Exists))
+            result.AddRange(ChromiumProfileCaches.Select(c => Path.Combine(profile, c)));
+        result.AddRange(ChromiumRootCaches.Select(c => Path.Combine(root, c)));
+        return result;
+    }
+
+    private static IEnumerable<string> FirefoxCaches()
+    {
+        var result = new List<string>();
+        foreach (var baseDir in new[] { X(@"%LOCALAPPDATA%\Mozilla\Firefox\Profiles"), X(@"%LOCALAPPDATA%\Packages\Mozilla.Firefox_n80bbvh6b1yt2\LocalCache\Local\Mozilla\Firefox\Profiles") })
+        {
+            if (!Directory.Exists(baseDir)) continue;
+            foreach (var profile in Directory.EnumerateDirectories(baseDir))
+                result.AddRange(new[] { "cache2", "startupCache", "thumbnails", "jumpListCache", "OfflineCache" }
+                    .Select(s => Path.Combine(profile, s)));
+        }
+        return result;
+    }
+
+    private static CleanupCategory Chromium(string id, string name, string userData, string process, bool rootIsProfile = false) => new()
+    {
+        Id = id,
+        Name = name,
+        Description = "Cache de páginas, scripts e shaders de todos os perfis. Senhas, histórico, cookies e favoritos são preservados.",
+        Glyph = "",
+        Group = CategoryGroup.Browsers,
+        Targets = [new FolderTarget(() => ChromiumCaches(userData, rootIsProfile))],
+        LockingProcesses = [process],
+        Detect = () => AnyDir(userData)
+    };
+
+    public static IReadOnlyList<CleanupCategory> Build() =>
+    [
+        // ───────────────────────── SISTEMA ─────────────────────────
+        new()
+        {
+            Id = "temp_user", Name = "Temporários dos usuários",
+            Description = "Arquivos deixados por instaladores e programas na pasta TEMP de cada conta.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets = [new FolderTarget("%TEMP%", @"%LOCALAPPDATA%\Temp") { UseRecentFilter = true }]
+        },
+        new()
+        {
+            Id = "temp_windows", Name = "Temporários do Windows",
+            Description = "Pasta Windows\\Temp, usada por serviços e atualizações do sistema.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets = [new FolderTarget(@"%WINDIR%\Temp") { UseRecentFilter = true }]
+        },
+        new()
+        {
+            Id = "thumbnails", Name = "Miniaturas e ícones",
+            Description = "Cache de miniaturas do Explorador. É recriado automaticamente quando necessário.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Microsoft\Windows\Explorer") { Patterns = ["thumbcache_*.db", "iconcache_*.db"], Recursive = false }]
+        },
+        new()
+        {
+            Id = "inetcache", Name = "Cache de Internet do Windows",
+            Description = "Arquivos temporários da Internet usados por componentes do Windows e apps legados.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Microsoft\Windows\INetCache")]
+        },
+        new()
+        {
+            Id = "d3dscache", Name = "Cache de shaders DirectX",
+            Description = "Shaders compilados pelo DirectX. São gerados novamente quando necessário.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\D3DSCache")]
+        },
+        new()
+        {
+            Id = "wer", Name = "Relatórios de erros",
+            Description = "Relatórios do Windows Error Reporting e despejos de falhas de aplicativos.",
+            Glyph = "", Group = CategoryGroup.System,
+            Targets =
+            [
+                new FolderTarget(
+                    @"%LOCALAPPDATA%\CrashDumps",
+                    @"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive",
+                    @"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportQueue",
+                    @"%LOCALAPPDATA%\Microsoft\Windows\WER\Temp",
+                    @"%ProgramData%\Microsoft\Windows\WER\ReportArchive",
+                    @"%ProgramData%\Microsoft\Windows\WER\ReportQueue",
+                    @"%ProgramData%\Microsoft\Windows\WER\Temp")
+            ]
+        },
+        new()
+        {
+            Id = "recycle", Name = "Lixeira",
+            Description = "Esvazia a Lixeira de todas as unidades.",
+            Glyph = "", Group = CategoryGroup.System, Risk = RiskLevel.Moderate,
+            Targets = [new RecycleBinTarget()],
+            Note = "Os itens da Lixeira serão excluídos permanentemente."
+        },
+        new()
+        {
+            Id = "dns", Name = "Cache DNS",
+            Description = "Limpa a resolução de nomes em cache. Útil para resolver problemas de conexão.",
+            Glyph = "", Group = CategoryGroup.System, IsAction = true,
+            Targets = [new DnsFlushTarget()]
+        },
+        new()
+        {
+            Id = "syslogs", Name = "Logs antigos do sistema",
+            Description = "Logs de CBS, DISM e Windows Update com mais de 7 dias.",
+            Glyph = "", Group = CategoryGroup.System, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(@"%WINDIR%\Logs\CBS", @"%WINDIR%\Logs\DISM") { Patterns = ["*.log", "*.cab"], Recursive = false, MinimumAge = TimeSpan.FromDays(7) },
+                new FolderTarget(@"%WINDIR%\Logs\WindowsUpdate") { Patterns = ["*.etl"], MinimumAge = TimeSpan.FromDays(7) },
+                new FolderTarget(@"%WINDIR%\Panther") { Patterns = ["*.log", "*.etl"], Recursive = false, MinimumAge = TimeSpan.FromDays(30) }
+            ]
+        },
+        new()
+        {
+            Id = "memdumps", Name = "Despejos de memória",
+            Description = "MEMORY.DMP, minidumps e relatórios de kernel gerados após telas azuis.",
+            Glyph = "", Group = CategoryGroup.System, Risk = RiskLevel.Moderate, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FileTarget(@"%WINDIR%\MEMORY.DMP"),
+                new FolderTarget(@"%WINDIR%\Minidump"),
+                new FolderTarget(@"%WINDIR%\LiveKernelReports") { Patterns = ["*.dmp"] }
+            ],
+            Note = "Remove os arquivos usados para diagnosticar telas azuis."
+        },
+
+        // ──────────────────── WINDOWS UPDATE ────────────────────
+        new()
+        {
+            Id = "wu_download", Name = "Downloads do Windows Update",
+            Description = "Pacotes de atualização já instalados. Os serviços são pausados e religados automaticamente.",
+            Glyph = "", Group = CategoryGroup.WindowsUpdate, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(@"%WINDIR%\SoftwareDistribution\Download")],
+            RequiredStoppedServices = WindowsUpdateServices
+        },
+        new()
+        {
+            Id = "delivery_opt", Name = "Otimização de Entrega",
+            Description = "Cache de atualizações compartilhadas com outros PCs da rede (Delivery Optimization).",
+            Glyph = "", Group = CategoryGroup.WindowsUpdate, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(
+                    @"%WINDIR%\SoftwareDistribution\DeliveryOptimization",
+                    @"%ProgramData%\Microsoft\Windows\DeliveryOptimization\Cache",
+                    @"%WINDIR%\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")
+            ],
+            RequiredStoppedServices = WindowsUpdateServices
+        },
+        new()
+        {
+            Id = "dism", Name = "Componentes antigos (DISM)",
+            Description = "Remove versões substituídas de componentes do Windows (WinSxS).",
+            Glyph = "", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Moderate, Preset = PresetLevel.Complete,
+            SizeUnknown = true,
+            Targets = [new DismTarget()],
+            Note = "A limpeza de componentes pode levar de 5 a 20 minutos."
+        },
+        new()
+        {
+            Id = "dism_resetbase", Name = "Compactar base de componentes",
+            Description = "DISM /ResetBase: libera mais espaço, mas impede desinstalar atualizações já aplicadas.",
+            Glyph = "", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            SizeUnknown = true,
+            Targets = [new DismTarget { ResetBase = true }],
+            Note = "IRREVERSÍVEL: atualizações instaladas não poderão mais ser desinstaladas."
+        },
+
+        // ─────────────────────── NAVEGADORES ───────────────────────
+        Chromium("chrome", "Google Chrome", @"%LOCALAPPDATA%\Google\Chrome\User Data", "chrome"),
+        Chromium("edge", "Microsoft Edge", @"%LOCALAPPDATA%\Microsoft\Edge\User Data", "msedge"),
+        Chromium("brave", "Brave", @"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data", "brave"),
+        Chromium("vivaldi", "Vivaldi", @"%LOCALAPPDATA%\Vivaldi\User Data", "vivaldi"),
+        Chromium("opera", "Opera", @"%LOCALAPPDATA%\Opera Software\Opera Stable", "opera", rootIsProfile: true),
+        Chromium("operagx", "Opera GX", @"%LOCALAPPDATA%\Opera Software\Opera GX Stable", "opera", rootIsProfile: true),
+        new()
+        {
+            Id = "firefox", Name = "Mozilla Firefox",
+            Description = "Cache de páginas e miniaturas de todos os perfis. Senhas, histórico e favoritos são preservados.",
+            Glyph = "", Group = CategoryGroup.Browsers,
+            Targets = [new FolderTarget(FirefoxCaches)],
+            LockingProcesses = ["firefox"],
+            Detect = () => FirefoxCaches().Any()
+        },
+
+        // ─────────────────────── APLICATIVOS ───────────────────────
+        new()
+        {
+            Id = "discord", Name = "Discord",
+            Description = "Cache de imagens, vídeos e código do Discord.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(Subs(@"%APPDATA%\discord", "Cache", "Code Cache", "GPUCache", "DawnCache"))],
+            LockingProcesses = ["Discord"],
+            Detect = () => AnyDir(@"%APPDATA%\discord")
+        },
+        new()
+        {
+            Id = "teams", Name = "Microsoft Teams",
+            Description = "Cache do Teams (clássico e novo). Conversas e arquivos ficam na nuvem.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(Subs(@"%APPDATA%\Microsoft\Teams", "Cache", "Code Cache", "GPUCache", "tmp", @"Service Worker\CacheStorage")),
+                new FolderTarget(() => ChromiumCaches(@"%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView"))
+            ],
+            LockingProcesses = ["ms-teams", "Teams"],
+            Detect = () => AnyDir(@"%APPDATA%\Microsoft\Teams", @"%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe")
+        },
+        new()
+        {
+            Id = "spotify", Name = "Spotify",
+            Description = "Músicas e imagens armazenadas em cache. Downloads offline não são afetados.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(Subs(@"%LOCALAPPDATA%\Spotify", "Data", @"Browser\Cache", @"Browser\GPUCache")),
+                new FolderTarget(@"%LOCALAPPDATA%\Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\LocalCache\Spotify\Data")
+            ],
+            LockingProcesses = ["Spotify"],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\Spotify", @"%LOCALAPPDATA%\Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0")
+        },
+        new()
+        {
+            Id = "steam", Name = "Steam",
+            Description = "Cache do navegador interno da Steam. Jogos e saves não são afetados.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Steam\htmlcache")],
+            LockingProcesses = ["steam", "steamwebhelper"],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\Steam")
+        },
+        new()
+        {
+            Id = "vscode", Name = "Visual Studio Code",
+            Description = "Caches, logs e pacotes de extensões já instaladas. Configurações são preservadas.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(Subs(@"%APPDATA%\Code", "Cache", "CachedData", "Code Cache", "GPUCache", "CachedExtensionVSIXs", "logs"))],
+            LockingProcesses = ["Code"],
+            Detect = () => AnyDir(@"%APPDATA%\Code")
+        },
+        new()
+        {
+            Id = "slack", Name = "Slack",
+            Description = "Cache de mídia e código do Slack.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(Subs(@"%APPDATA%\Slack", "Cache", "Code Cache", "GPUCache", @"Service Worker\CacheStorage", "logs"))],
+            LockingProcesses = ["slack"],
+            Detect = () => AnyDir(@"%APPDATA%\Slack")
+        },
+
+        // ───────────────────── PLACA DE VÍDEO ─────────────────────
+        new()
+        {
+            Id = "nvidia", Name = "Cache de shaders NVIDIA",
+            Description = "Shaders compilados pelo driver NVIDIA. Jogos podem demorar um pouco mais no primeiro carregamento.",
+            Glyph = "", Group = CategoryGroup.Graphics, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(
+                    @"%LOCALAPPDATA%\NVIDIA\DXCache", @"%LOCALAPPDATA%\NVIDIA\GLCache",
+                    @"%USERPROFILE%\AppData\LocalLow\NVIDIA\PerDriverVersion\DXCache",
+                    @"%USERPROFILE%\AppData\LocalLow\NVIDIA\PerDriverVersion\GLCache",
+                    @"%ProgramData%\NVIDIA Corporation\NV_Cache")
+            ],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\NVIDIA", @"%ProgramData%\NVIDIA Corporation\NV_Cache")
+        },
+        new()
+        {
+            Id = "amd", Name = "Cache de shaders AMD",
+            Description = "Shaders DirectX, OpenGL e Vulkan compilados pelo driver AMD.",
+            Glyph = "", Group = CategoryGroup.Graphics, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(Subs(@"%LOCALAPPDATA%\AMD", "DxCache", "DxcCache", "GLCache", "VkCache", "OglCache"))],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\AMD")
+        },
+        new()
+        {
+            Id = "intel", Name = "Cache de shaders Intel",
+            Description = "Shaders compilados pelo driver gráfico Intel.",
+            Glyph = "", Group = CategoryGroup.Graphics, Preset = PresetLevel.Complete,
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Intel\ShaderCache", @"%USERPROFILE%\AppData\LocalLow\Intel\ShaderCache")],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\Intel\ShaderCache", @"%USERPROFILE%\AppData\LocalLow\Intel\ShaderCache")
+        },
+
+        // ────────────────────── DESENVOLVEDOR ──────────────────────
+        new()
+        {
+            Id = "devcaches", Name = "Caches de pacotes",
+            Description = "Caches HTTP do NuGet, npm, pip e Yarn. Os pacotes são baixados novamente quando necessário.",
+            Glyph = "", Group = CategoryGroup.Developer, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            Targets =
+            [
+                new FolderTarget(
+                    @"%LOCALAPPDATA%\NuGet\v3-cache", @"%LOCALAPPDATA%\NuGet\plugins-cache",
+                    @"%LOCALAPPDATA%\npm-cache\_cacache", @"%LOCALAPPDATA%\pip\cache", @"%LOCALAPPDATA%\Yarn\Cache")
+            ],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\NuGet\v3-cache", @"%LOCALAPPDATA%\npm-cache", @"%LOCALAPPDATA%\pip\cache", @"%LOCALAPPDATA%\Yarn\Cache")
+        }
+    ];
+}

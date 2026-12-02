@@ -1,0 +1,132 @@
+namespace CleanerPro.Core;
+
+public enum RiskLevel { Safe, Moderate, Advanced }
+
+/// <summary>Menor modo de limpeza em que a categoria é marcada automaticamente.</summary>
+public enum PresetLevel { Quick, Complete, Manual }
+
+public enum CategoryGroup { System, WindowsUpdate, Browsers, Applications, Graphics, Developer }
+
+public enum CategoryOutcome { Success, Failed, Cancelled }
+
+public sealed class CleanupCategory
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required string Description { get; init; }
+    public required string Glyph { get; init; }
+    public required CategoryGroup Group { get; init; }
+    public required IReadOnlyList<ICleanupTarget> Targets { get; init; }
+
+    public RiskLevel Risk { get; init; } = RiskLevel.Safe;
+    public PresetLevel Preset { get; init; } = PresetLevel.Quick;
+
+    /// <summary>Processos que mantêm os arquivos desta categoria em uso.</summary>
+    public IReadOnlyList<string> LockingProcesses { get; init; } = [];
+
+    /// <summary>Serviços que precisam estar parados durante a limpeza (reiniciados ao final).</summary>
+    public IReadOnlyList<string> RequiredStoppedServices { get; init; } = [];
+
+    /// <summary>O tamanho só pode ser medido depois (ex.: DISM).</summary>
+    public bool SizeUnknown { get; init; }
+
+    /// <summary>Ação sem tamanho associado (ex.: limpar cache DNS).</summary>
+    public bool IsAction { get; init; }
+
+    /// <summary>Aviso exibido na confirmação.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>Detecta se o programa existe nesta máquina. Nulo = sempre disponível.</summary>
+    public Func<bool>? Detect { get; init; }
+
+    /// <summary>Disponível se o programa existir em qualquer conta da máquina.</summary>
+    public bool IsAvailable()
+    {
+        if (Detect is null) return true;
+        foreach (var profile in PathUtil.Profiles(allUsers: true))
+        {
+            try
+            {
+                using (PathUtil.UseProfile(profile))
+                    if (Detect()) return true;
+            }
+            catch { /* perfil inacessível */ }
+        }
+        return false;
+    }
+
+    public static string GroupDisplayName(CategoryGroup group) => group switch
+    {
+        CategoryGroup.System => "Sistema",
+        CategoryGroup.WindowsUpdate => "Windows Update e componentes",
+        CategoryGroup.Browsers => "Navegadores",
+        CategoryGroup.Applications => "Aplicativos",
+        CategoryGroup.Graphics => "Placa de vídeo",
+        CategoryGroup.Developer => "Desenvolvedor",
+        _ => group.ToString()
+    };
+}
+
+public sealed class SweepStats
+{
+    public long Bytes;
+    public int Files;
+    public int Folders;
+    public int Locked;
+    public int Denied;
+    public int SkippedRecent;
+
+    public void Merge(SweepStats other)
+    {
+        Bytes += other.Bytes;
+        Files += other.Files;
+        Folders += other.Folders;
+        Locked += other.Locked;
+        Denied += other.Denied;
+        SkippedRecent += other.SkippedRecent;
+    }
+}
+
+public sealed class CleanupOptions
+{
+    /// <summary>Não remove arquivos modificados recentemente nas pastas temporárias.</summary>
+    public bool SkipRecentFiles { get; init; } = true;
+    public TimeSpan RecentThreshold { get; init; } = TimeSpan.FromHours(24);
+    public bool CreateRestorePoint { get; init; }
+    /// <summary>Aplica as categorias por usuário a todas as contas locais, não só à atual.</summary>
+    public bool AllUsers { get; init; } = true;
+}
+
+public sealed class CleanupContext
+{
+    public required CleanupOptions Options { get; init; }
+    public required AppLogger Log { get; init; }
+    public bool DryRun { get; init; }
+    public Action<string>? ReportPath { get; init; }
+    public Action<double, string>? ReportStep { get; init; }
+}
+
+public enum EngineStage { Preparing, CategoryStarted, CategoryStep, CategoryCompleted }
+
+public sealed record EngineProgress(
+    int Index,
+    int Total,
+    CleanupCategory? Category,
+    EngineStage Stage,
+    string Message,
+    double? Fraction = null,
+    SweepStats? Stats = null,
+    CategoryOutcome Outcome = CategoryOutcome.Success);
+
+public sealed record CategoryResult(CleanupCategory Category, SweepStats Stats, CategoryOutcome Outcome);
+
+public sealed class CleanupRunResult
+{
+    public DateTime StartedAt { get; init; }
+    public TimeSpan Duration { get; set; }
+    public long FreeBefore { get; init; }
+    public long FreeAfter { get; set; }
+    public bool Cancelled { get; set; }
+    public List<CategoryResult> Categories { get; } = [];
+    public List<string> Profiles { get; } = [];
+}

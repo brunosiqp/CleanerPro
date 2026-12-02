@@ -1,0 +1,19 @@
+name: Sugerir uma melhoria
+description: Nova categoria de limpeza, recurso ou ajuste
+labels: [enhancement]
+body:
+  - type: textarea
+    id: ideia
+    attributes:
+      label: O que você gostaria de ver?
+    validations:
+      required: true
+  - type: textarea
+    id: caminhos
+    attributes:
+      label: Se for uma nova categoria, quais pastas?
+      description: Caminhos (com variáveis como %LOCALAPPDATA%) e por que é seguro apagá-las.
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas

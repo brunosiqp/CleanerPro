@@ -1,0 +1,110 @@
+using CleanerPro.Core;
+int fail = 0;
+void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {name}"); if (!ok) fail++; }
+
+var baseDir = Path.Combine(Path.GetTempPath(), "wcp_test_" + Guid.NewGuid().ToString("N"));
+var root = Path.Combine(baseDir, "cache");
+var outside = Path.Combine(baseDir, "precious");
+Directory.CreateDirectory(Path.Combine(root, "sub", "deep"));
+Directory.CreateDirectory(outside);
+File.WriteAllText(Path.Combine(outside, "keep.txt"), "do not delete");
+File.WriteAllText(Path.Combine(root, "a.tmp"), new string('x', 1000));
+File.WriteAllText(Path.Combine(root, "sub", "deep", "b.tmp"), new string('x', 500));
+var recent = Path.Combine(root, "recent.tmp"); File.WriteAllText(recent, "new");
+foreach (var f in new[] { Path.Combine(root, "a.tmp"), Path.Combine(root, "sub", "deep", "b.tmp") })
+{ File.SetCreationTimeUtc(f, DateTime.UtcNow.AddDays(-3)); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-3)); }
+Directory.CreateSymbolicLink(Path.Combine(root, "link_to_precious"), outside);
+File.CreateSymbolicLink(Path.Combine(root, "filelink"), Path.Combine(outside, "keep.txt"));
+
+var log = new AppLogger(Path.Combine(baseDir, "logs"));
+var target = new FolderTarget(root) { UseRecentFilter = true };
+var opts = new CleanupOptions { SkipRecentFiles = true };
+
+var scan = target.Execute(new CleanupContext { Options = opts, Log = log, DryRun = true }, default);
+Check(scan.Bytes >= 1500 && scan.SkippedRecent >= 1, $"scan measures old files only (bytes={scan.Bytes}, recent={scan.SkippedRecent})");
+Check(File.Exists(Path.Combine(root, "a.tmp")), "dry-run deletes nothing");
+
+var run = target.Execute(new CleanupContext { Options = opts, Log = log, DryRun = false }, default);
+Check(!File.Exists(Path.Combine(root, "a.tmp")) && !File.Exists(Path.Combine(root, "sub", "deep", "b.tmp")), "old files deleted");
+Check(File.Exists(recent), "recent file preserved (24h filter)");
+Check(Directory.Exists(root), "root folder preserved");
+var run2 = target.Execute(new CleanupContext { Options = new CleanupOptions { SkipRecentFiles = false }, Log = log }, default);
+Check(!File.Exists(recent), "filter off: recent file deleted");
+Check(!Directory.Exists(Path.Combine(root, "sub")), "empty subfolders removed");
+Check(File.Exists(Path.Combine(outside, "keep.txt")), "symlink target NOT touched");
+Check(!Directory.Exists(Path.Combine(root, "link_to_precious")) && !File.Exists(Path.Combine(root, "link_to_precious")), "directory link itself removed");
+Console.WriteLine($"      freed={run.Bytes} files={run.Files} folders={run.Folders}");
+
+// Patterns, non recursive
+var pdir = Path.Combine(baseDir, "explorer"); Directory.CreateDirectory(Path.Combine(pdir, "nested"));
+foreach (var n in new[] { "thumbcache_32.db", "iconcache_16.db", "other.db" }) File.WriteAllText(Path.Combine(pdir, n), "x");
+File.WriteAllText(Path.Combine(pdir, "nested", "thumbcache_1.db"), "x");
+new FolderTarget(pdir) { Patterns = ["thumbcache_*.db", "iconcache_*.db"], Recursive = false }
+    .Execute(new CleanupContext { Options = opts, Log = log }, default);
+Check(!File.Exists(Path.Combine(pdir, "thumbcache_32.db")) && !File.Exists(Path.Combine(pdir, "iconcache_16.db")), "pattern files deleted");
+Check(File.Exists(Path.Combine(pdir, "other.db")) && File.Exists(Path.Combine(pdir, "nested", "thumbcache_1.db")), "non-matching / nested preserved");
+
+// Safety guard
+var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+Check(!SafetyGuard.IsAllowedRoot("/"), "drive root blocked");
+Check(!SafetyGuard.IsAllowedRoot(home), "user profile blocked");
+Check(!SafetyGuard.IsAllowedRoot(Path.GetDirectoryName(home)!), "parent of profile blocked");
+Check(SafetyGuard.IsAllowedRoot(Path.Combine(home, "somecache")), "subfolder allowed");
+
+// Per-user path resolution
+var other = new UserProfileInfo("maria", "/x/Users/maria", IsCurrent: false);
+using (PathUtil.UseProfile(other))
+{
+    var local = PathUtil.Expand(@"%LOCALAPPDATA%\Google");
+    var roaming = PathUtil.Expand(@"%APPDATA%\discord");
+    var temp = PathUtil.Expand("%TEMP%");
+    Check(local.StartsWith(Path.Combine("/x/Users/maria", "AppData", "Local")), $"LOCALAPPDATA maps to other profile ({local})");
+    Check(roaming.StartsWith(Path.Combine("/x/Users/maria", "AppData", "Roaming")), $"APPDATA maps to other profile ({roaming})");
+    Check(temp == Path.Combine("/x/Users/maria", "AppData", "Local", "Temp"), $"TEMP maps to other profile ({temp})");
+}
+var cur = PathUtil.Expand("%LOCALAPPDATA%");
+Check(!cur.Contains("maria"), "scope restored after profile");
+using (PathUtil.UseProfile(PathUtil.CurrentProfile))
+    Check(!PathUtil.Expand("%TEMP%").Contains("maria"), "current profile uses real env vars");
+
+// AllUsers on/off: a fake second profile root with a temp file is only cleaned via the profile loop
+var fakeHome = Path.Combine(baseDir, "fakeuser");
+var fakeTemp = Path.Combine(fakeHome, "AppData", "Local", "Temp");
+Directory.CreateDirectory(fakeTemp);
+File.WriteAllText(Path.Combine(fakeTemp, "x.tmp"), "x");
+var fakeProfile = new UserProfileInfo("fake", fakeHome, IsCurrent: false);
+var perUser = new FolderTarget(() => new[] { PathUtil.Expand("%TEMP%") });
+using (PathUtil.UseProfile(fakeProfile))
+{
+    // resolver chamado dentro do escopo devolve a pasta TEMP da conta "fake"
+    var resolved = PathUtil.Expand("%TEMP%");
+    Check(resolved == fakeTemp, "resolver inside scope targets that account's TEMP");
+}
+
+// Profile filter (padrões vistos num servidor RDS real)
+var pr = Path.Combine(baseDir, "profiles");
+bool Real(string name, bool withAppData = true)
+{
+    var d = Directory.CreateDirectory(Path.Combine(pr, name));
+    if (withAppData) Directory.CreateDirectory(Path.Combine(d.FullName, "AppData"));
+    return PathUtil.IsRealUserProfile(d);
+}
+Check(Real("joao.silva"), "real user accepted");
+Check(Real("Administrator"), "admin accepted");
+Check(!Real("TEMP"), "TEMP rejected");
+Check(!Real("TEMP.EMPRESA.073"), "TEMP.DOMAIN.nnn rejected");
+Check(!Real(".NET v4.5"), ".NET v4.5 rejected");
+Check(!Real("Classic .NET AppPool"), "AppPool rejected");
+Check(!Real("Public"), "Public rejected");
+Check(!Real("semappdata", withAppData: false), "folder without AppData rejected");
+
+// Catalog sanity
+var cats = CategoryCatalog.Build();
+Check(cats.Select(c => c.Id).Distinct().Count() == cats.Count, $"catalog ids unique ({cats.Count} categories)");
+Check(cats.All(c => c.Targets.Count > 0), "every category has targets");
+Check(cats.All(c => c.Id != "temp_profiles"), "old per-profile TEMP category removed (covered by AllUsers)");
+Check(new CleanupOptions().AllUsers, "AllUsers is on by default");
+
+Directory.Delete(baseDir, true);
+Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
+return fail;

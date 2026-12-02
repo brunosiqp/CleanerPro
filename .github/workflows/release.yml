@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Testes do motor
+        run: dotnet run --project tests/CleanerPro.CoreTests -c Release
+
+      - name: Publicar .exe único (mesmo comando do publicar.bat)
+        run: >
+          dotnet publish src/CleanerPro/CleanerPro.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -o publish
+
+      - name: Hash SHA-256 e notas da release
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $hash = (Get-FileHash publish/CleanerPro.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  CleanerPro.exe" | Set-Content -Encoding ascii publish/CleanerPro.exe.sha256
+
+          # Seção do CHANGELOG correspondente à versão
+          $lines = Get-Content CHANGELOG.md -Encoding UTF8
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]").LineNumber
+          if (-not $start) { throw "Seção $version não encontrada no CHANGELOG.md" }
+          $section = @()
+          foreach ($l in $lines[$start..($lines.Count - 1)]) {
+            if ($l -match '^## ') { break }
+            $section += $l
+          }
+          $notes = @()
+          $notes += ($section -join "`n").Trim()
+          $notes += ""
+          $notes += "### Download"
+          $notes += ""
+          $notes += "- **CleanerPro.exe**: arquivo único, não precisa instalar o .NET. Pede permissão de administrador."
+          $notes += "- SHA-256: ``$hash``"
+          $notes += ""
+          $notes += "> ⚠️ O executável **não é assinado digitalmente**; o Windows SmartScreen pode avisar."
+          $notes += "> Confira o hash (``Get-FileHash .\CleanerPro.exe``) ou compile a partir do código-fonte."
+          $notes -join "`n" | Set-Content -Encoding utf8 release-notes.md
+
+      - name: Criar release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" publish/CleanerPro.exe publish/CleanerPro.exe.sha256
+          --title "CleanerPro ${{ github.ref_name }}" --notes-file release-notes.md --verify-tag

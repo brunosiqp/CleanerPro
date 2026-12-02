@@ -1,0 +1,144 @@
+# Changelog
+
+Todas as mudanças relevantes do CleanerPro estão neste arquivo.
+
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o
+[Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+> As versões 5.0.0 a 5.1.2 foram numeradas retroativamente, para organizar o histórico: durante o
+> desenvolvimento só a versão do assembly mudou. A partir da 5.1.3 o número do executável segue este arquivo.
+> A origem do projeto é o `Ultimate_Cleaner.bat` v4.1, guardado em [`docs/legado/`](docs/legado/Ultimate_Cleaner_v4.1.bat).
+
+## [Não lançado]
+
+## [5.1.3] - 2026-12-02
+
+### Changed
+- Rodapé enxuto: mostra só "CleanerPro 5.1" e os ícones do GitHub e do LinkedIn. Clicar no nome abre a janela "Sobre".
+- Organização do projeto: testes em `tests/`, verificador de XAML em `tools/`, histórico e `.bat` original em `docs/`.
+
+## [5.1.2] - 2026-12-02
+
+### Fixed
+- Em servidores com muitas contas, a confirmação listava dezenas de "contas" e os botões saíam da tela. A caixa agora
+  tem altura máxima, com avisos rolando e botões fixos no rodapé (o resumo final também).
+- Perfis que não são de pessoas eram tratados como contas. A varredura de `C:\Users` só entra se o registro não puder
+  ser lido, e são descartados perfis temporários (`TEMP`, `TEMP.DOMINIO.nnn`), pools do IIS, perfis especiais e pastas sem `AppData`.
+
+### Changed
+- A lista de contas virou um resumo ("3 nomes e mais N"); a lista completa fica no tooltip da opção.
+
+## [5.1.1] - 2026-12-02
+
+### Added
+- Janela "Sobre" animada, com mini gráfico do logo, versão, destaques em cascata e botões de GitHub e LinkedIn do autor.
+- Ícones do GitHub e do LinkedIn no rodapé.
+- Itens "Sobre", "GitHub do autor" e "LinkedIn do autor" na paleta de comandos.
+
+### Changed
+- Links abrem no navegador sem herdar o modo administrador (passam pelo `explorer.exe`).
+
+## [5.1.0] - 2026-12-01
+
+### Added
+- Opção **Todos os usuários** (ligada por padrão): as categorias por usuário valem para cada conta local, incluindo
+  TEMP, navegadores, aplicativos, miniaturas, caches de GPU e relatórios de erro.
+- Resolução de caminhos por conta (`%LOCALAPPDATA%`, `%APPDATA%`, `%USERPROFILE%` e `%TEMP%`).
+- Contas lidas da lista oficial do Windows (`ProfileList` no registro).
+- Limpeza da Lixeira de cada conta (`$Recycle.Bin\<SID>`), mexendo só nos itens `$R*` e `$I*`.
+- Relatório com a lista das contas limpas.
+- Barra de status com administrador, número de contas e autoria.
+- Metadados do `.exe`: autor, empresa e copyright.
+
+### Changed
+- As pastas pessoais de todas as contas passaram a ser protegidas pelo SafetyGuard.
+
+## [5.0.4] - 2026-11-30
+
+### Changed
+- Nome definitivo **CleanerPro** em tudo: projeto, namespaces, executável, janela, relatórios, mutex e pasta de dados
+  (`%LOCALAPPDATA%\CleanerPro`).
+
+### Added
+- Migração automática da pasta de dados antiga na primeira abertura; relatórios antigos continuam abrindo.
+
+## [5.0.3] - 2026-11-30
+
+### Added
+- Ferramenta `tools/XamlCheck`, que valida os valores do XAML contra os assemblies do WPF.
+
+### Fixed
+- O app fechava ao abrir com erro de `TypeConverterMarkupExtension`, causado por `FontWeight="SemiLight"`
+  (inexistente no WPF); trocado por `Light`.
+- A mensagem de erro mostra a causa real, a linha do XAML e o caminho do `erros.log`.
+- Se a janela não abre, o app avisa e encerra, em vez de ficar rodando invisível.
+
+## [5.0.2] - 2026-11-30
+
+### Added
+- Paleta de comandos (`Ctrl+K`) com ações, modos, opções e inclusão/exclusão de qualquer categoria pelo nome.
+- Atalhos: `F5`, `Ctrl+Enter`, `Ctrl+1/2/3` e `Esc`.
+- `DiskSunburst`: gráfico radial do disco, com uso no anel externo, categorias coloridas por grupo no interno,
+  varredura giratória na análise, segmentos que crescem ao vivo e anel de progresso na limpeza.
+- Visão geral com narrativa por estado, revisão com mini gráfico da seleção e histórico com gráfico de barras.
+- Animações: números que contam até o valor, transições de tela, listas em cascata, barras que crescem, controles
+  animados e luz ambiente que "respira".
+
+### Changed
+- Interface redesenhada; a navegação virou uma pílula na barra de título com indicador deslizante (efeito mola).
+
+## [5.0.1] - 2026-11-30
+
+### Added
+- Ícone do aplicativo (anel de disco verde com brilho, de 16 a 256 px).
+
+### Changed
+- Visual mais sóbrio: paleta neutra com um único acento verde, sem degradês, e lista de categorias em formato de tabela.
+- Tamanho inicial da janela proporcional à tela (escala de 125%/150% e notebooks).
+
+### Fixed
+- A janela maximizada saía da tela, cortando o topo e o rodapé. Agora trata `WM_GETMINMAXINFO` e respeita a área de trabalho.
+
+## [5.0.0] - 2026-11-29
+
+Reescrita completa do `Ultimate_Cleaner.bat` v4.1 como aplicativo **.NET 8 + WPF**.
+
+### Added
+- **Analisar antes de limpar:** cada categoria é medida em modo simulação antes de qualquer exclusão.
+- `FileSweeper`: varredura própria que nunca segue junções/links simbólicos, preserva a pasta raiz e conta arquivos
+  em uso e sem permissão.
+- Filtro de 24 horas para preservar temporários recentes.
+- `SafetyGuard`: bloqueia a raiz do disco, Windows, Program Files, perfis, Documentos, Desktop, Downloads e
+  qualquer pasta que contenha uma delas.
+- Serviços do Windows Update religados num `finally`, também em erro ou cancelamento.
+- Lixeira via `SHEmptyRecycleBin` e DNS via `DnsFlushResolverCache`, com fallback para `ipconfig`.
+- DISM com progresso em tempo real e espaço medido pela diferença no disco.
+- Ponto de restauração opcional.
+- Catálogo de 32 categorias: navegadores (Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e Firefox, todos os perfis),
+  aplicativos (Discord, Teams, Spotify, Steam, VS Code e Slack), GPU (NVIDIA, AMD e Intel), sistema, Windows Update
+  e desenvolvimento (NuGet, npm, pip e Yarn).
+- Detecção: categorias de programas não instalados ficam ocultas.
+- Log por sessão, relatórios TXT e JSON e histórico em `%LOCALAPPDATA%`.
+- Interface escura com menu lateral, modos Rápida/Completa/Personalizada, confirmação e resumo final.
+- Executável único e autocontido (não precisa instalar o .NET), com manifesto que pede administrador.
+
+### Fixed
+- Com o filtro de 24h ligado, pastas vazias nunca eram removidas, porque apagar o conteúdo altera a data de
+  modificação da pasta. Pastas passaram a usar a data de criação.
+
+## Origem: v4.1 (`Ultimate_Cleaner.bat`)
+
+Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP dos perfis, miniaturas, D3DSCache,
+WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
+SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
+
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.1.3...HEAD
+[5.1.3]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.1.3
+[5.1.2]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#512---2026-12-02
+[5.1.1]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#511---2026-12-02
+[5.1.0]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#510---2026-12-01
+[5.0.4]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#504---2026-11-30
+[5.0.3]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#503---2026-11-30
+[5.0.2]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#502---2026-11-30
+[5.0.1]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#501---2026-11-30
+[5.0.0]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#500---2026-11-29
