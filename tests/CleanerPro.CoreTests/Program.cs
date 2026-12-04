@@ -1,3 +1,4 @@
+using System.Net.Http;
 using CleanerPro.Core;
 int fail = 0;
 void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {name}"); if (!ok) fail++; }
@@ -171,6 +172,36 @@ var oldJson = "{\"Date\":\"2026-11-30T10:00:00\",\"Mode\":\"Rápida\",\"BytesFre
 var oldReport = System.Text.Json.JsonSerializer.Deserialize<CleanupReport>(oldJson);
 Check(oldReport is { Disks.Count: 0, BytesFreed: 123 }, "old report without Disks still loads");
 
+// Verificação de atualização (releases do GitHub)
+var curV = new Version(5, 2, 0, 0);
+Check(UpdateChecker.ParseTag("v5.3.0") == new Version(5, 3, 0) && UpdateChecker.ParseTag("5.3") == new Version(5, 3, 0), "update: tag parsing (v prefix, 2 parts)");
+Check(UpdateChecker.ParseTag("v5.3.0-beta.1") == new Version(5, 3, 0) && UpdateChecker.ParseTag("abc") is null && UpdateChecker.ParseTag(null) is null, "update: suffix ignored, garbage rejected");
+Check(UpdateChecker.IsNewer(curV, new Version(5, 2, 1)) && UpdateChecker.IsNewer(curV, new Version(6, 0, 0)), "update: newer detected");
+Check(!UpdateChecker.IsNewer(curV, new Version(5, 2, 0)) && !UpdateChecker.IsNewer(curV, new Version(5, 1, 3)), "update: same or older is not an update");
+Check(UpdateChecker.IsNewer(new Version(5, 2), new Version(5, 2, 1)) && !UpdateChecker.IsNewer(new Version(5, 2), new Version(5, 2, 0)), "update: 2-part assembly version compares correctly");
+string Rel(string tag, string extra = "") => "{\"tag_name\":\"" + tag + "\",\"html_url\":\"https://github.com/brunosiqp/CleanerPro/releases/tag/" + tag + "\",\"body\":\"notas\"" + extra + "}";
+var up = UpdateChecker.FromJson(Rel("v5.3.0"), curV);
+Check(up is { Tag: "v5.3.0", Notes: "notas" } && up.Version == new Version(5, 3, 0) && up.PageUrl.EndsWith("/tag/v5.3.0"), "update: newer release parsed");
+Check(UpdateChecker.FromJson(Rel("v5.2.0"), curV) is null, "update: same version -> no update");
+Check(UpdateChecker.FromJson(Rel("v5.3.0", ",\"draft\":true"), curV) is null && UpdateChecker.FromJson(Rel("v5.3.0", ",\"prerelease\":true"), curV) is null, "update: drafts and pre-releases ignored");
+Check(UpdateChecker.FromJson("{\"tag_name\":\"v9.0.0\",\"html_url\":\"https://evil.example/x\"}", curV)?.PageUrl == UpdateChecker.ReleasesPageUrl, "update: foreign link replaced by the releases page");
+Check(UpdateChecker.FromJson("not json", curV) is null && UpdateChecker.FromJson("[]", curV) is null && UpdateChecker.FromJson("{}", curV) is null, "update: bad json is harmless");
+var fake = new FakeHttp(System.Net.HttpStatusCode.OK, Rel("v5.3.0"));
+Check((await UpdateChecker.CheckAsync(curV, default, fake))?.Tag == "v5.3.0" && fake.LastUrl == UpdateChecker.LatestApiUrl && fake.UserAgent.StartsWith("CleanerPro/5.2.0"), "update: CheckAsync calls the latest-release API with a User-Agent");
+Check(await UpdateChecker.CheckAsync(curV, default, new FakeHttp(System.Net.HttpStatusCode.Forbidden, "{}")) is null, "update: API limit (403) -> no update, no crash");
+Check(await UpdateChecker.CheckAsync(curV, default, new FakeHttp(null, "")) is null, "update: no internet -> no update, no crash");
+
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
 return fail;
+
+sealed class FakeHttp(System.Net.HttpStatusCode? code, string body) : HttpMessageHandler
+{
+    public string LastUrl = ""; public string UserAgent = "";
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+    {
+        LastUrl = r.RequestUri!.ToString(); UserAgent = r.Headers.UserAgent.ToString();
+        if (code is null) throw new HttpRequestException("offline");
+        return Task.FromResult(new HttpResponseMessage(code.Value) { Content = new StringContent(body) });
+    }
+}

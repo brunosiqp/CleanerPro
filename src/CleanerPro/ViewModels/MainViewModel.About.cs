@@ -19,7 +19,7 @@ public sealed partial class MainViewModel
     public string LinkedInUrlText => LinkedInUrl;
 
     public string AboutVersionText =>
-        $"Versão {typeof(MainViewModel).Assembly.GetName().Version?.ToString(2) ?? "5.1"} · Windows 10 e 11";
+        $"Versão {typeof(MainViewModel).Assembly.GetName().Version?.ToString(2) ?? "5.2"} · Windows 10 e 11";
 
     public IReadOnlyList<AboutFeature> AboutFeatures { get; } =
     [

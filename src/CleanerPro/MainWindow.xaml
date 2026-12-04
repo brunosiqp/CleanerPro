@@ -142,6 +142,23 @@
                         <TextBlock Text="{Binding FooterScopeText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <!-- Aviso de versão nova (consulta as releases do GitHub ao abrir) -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,0"
+                                    Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVisibility}}">
+                            <Button Style="{StaticResource FooterLink}" Command="{Binding OpenUpdateCommand}" ToolTip="{Binding UpdateTooltip}"
+                                    Foreground="{StaticResource AccentBrush}" AutomationProperties.Name="Baixar a nova versão">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="6" Height="6" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="{Binding UpdateText}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="· Baixar" Margin="6,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource FooterLink}" Command="{Binding DismissUpdateCommand}" ToolTip="Dispensar o aviso"
+                                    Margin="4,0,0,0" AutomationProperties.Name="Dispensar o aviso">
+                                <TextBlock Text="&#xE711;" Style="{StaticResource Icon}" FontSize="9"/>
+                            </Button>
+                            <Border Width="1" Height="12" Background="{StaticResource StrokeStrongBrush}" Margin="10,0,0,0"/>
+                        </StackPanel>
                         <Button Style="{StaticResource FooterLink}" Command="{Binding OpenAboutCommand}" ToolTip="Sobre o CleanerPro">
                             <TextBlock Text="{Binding AppVersion}"/>
                         </Button>

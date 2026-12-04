@@ -230,6 +230,7 @@ public sealed partial class MainViewModel
                 () => { if (IsIdle) d.IsSelected = !d.IsSelected; },
                 "disco hd ssd unidade volume");
         }
+        yield return new PaletteItem("Verificar atualizações", "Procura uma versão nova no GitHub", "", "", () => _ = CheckForUpdateAsync(manual: true), "update atualizar versao nova release baixar");
         yield return new PaletteItem("Sobre o CleanerPro", $"Versão, recursos e autor · {AuthorName}", "\uE946", "", () => ShowAbout = true, "about info creditos autor");
         yield return new PaletteItem("GitHub do autor", GitHubUrl, "\uE774", "", () => OpenInBrowser(GitHubUrl), "bruno siqueira codigo");
         yield return new PaletteItem("LinkedIn do autor", LinkedInUrl, "\uE774", "", () => OpenInBrowser(LinkedInUrl), "bruno siqueira perfil");

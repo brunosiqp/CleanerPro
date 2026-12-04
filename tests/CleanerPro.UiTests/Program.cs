@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CleanerPro.Core;
 using CleanerPro.ViewModels;
 
@@ -106,6 +107,23 @@ static class Tests
             var text = File.ReadAllText(path) + File.ReadAllText(Path.ChangeExtension(path, ".json"));
             Check(!text.Contains("SRV-REAL") && !text.Contains("maria") && !text.Contains("joao") && !text.Contains("DADOS-EMPRESA"), "saved files contain no personal data");
             Check(report.Computer == "SRV-REAL", "original report is untouched");
+
+            // Aviso de versão nova
+            var newer = new UpdateInfo(new Version(9, 9, 0), "v9.9.0", "https://github.com/brunosiqp/CleanerPro/releases/tag/v9.9.0", null);
+            var withUpdate = new MainViewModel(Env(C) with { UpdateCheck = _ => Task.FromResult<UpdateInfo?>(newer) });
+            withUpdate.UpdateCheckTask.GetAwaiter().GetResult();
+            Check(withUpdate.UpdateAvailable && withUpdate.UpdateText.Contains("9.9.0"), "update banner shows when a newer release exists");
+            withUpdate.DismissUpdateCommand.Execute(null);
+            Check(!withUpdate.UpdateAvailable, "update banner can be dismissed");
+            var noUpdate = new MainViewModel(Env(C) with { UpdateCheck = _ => Task.FromResult<UpdateInfo?>(null) });
+            noUpdate.UpdateCheckTask.GetAwaiter().GetResult();
+            Check(!noUpdate.UpdateAvailable, "no banner when up to date");
+            var broken = new MainViewModel(Env(C) with { UpdateCheck = _ => throw new InvalidOperationException("rede") });
+            broken.UpdateCheckTask.GetAwaiter().GetResult();
+            Check(!broken.UpdateAvailable, "a failing update check never breaks the app");
+            Check(!vm.UpdateAvailable && vm.UpdateCheckTask.IsCompleted, "no network call without an update checker (tests/demo)");
+            withUpdate.CheckForUpdateAsync(manual: true).GetAwaiter().GetResult();
+            Check(withUpdate.UpdateAvailable, "manual re-check brings the banner back");
         }
         catch (Exception ex)
         {

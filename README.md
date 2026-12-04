@@ -103,6 +103,13 @@ O `.exe` **não é assinado digitalmente**. Por isso o Windows SmartScreen pode 
 Clique em **Mais informações → Executar assim mesmo**, se você confia na origem. Se preferir não confiar em um binário
 pronto, [compile você mesmo](#compilar): o código inteiro está aqui.
 
+### Atualizações
+
+Ao abrir, o CleanerPro consulta a [última release](https://github.com/brunosiqp/CleanerPro/releases/latest) no GitHub. Se houver
+versão mais nova, aparece **"Nova versão X disponível · Baixar"** na barra inferior; o clique abre a página da release (o app
+não se atualiza sozinho). Nada do seu computador é enviado, e sem internet nada acontece. Para desligar, defina a variável de
+ambiente `CLEANERPRO_NO_UPDATE_CHECK=1`. Também dá para verificar a qualquer momento pela paleta (`Ctrl+K` → "Verificar atualizações").
+
 ## Compilar
 
 Requer o [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
@@ -117,7 +124,7 @@ Para gerar o `.exe` único e autocontido (mesmo comando da release):
 publicar.bat
 ```
 
-Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (33) rodam em qualquer sistema:
+Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (73) rodam em qualquer sistema:
 
 ```bat
 dotnet run --project tests/CleanerPro.CoreTests -c Release

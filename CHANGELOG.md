@@ -11,6 +11,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.3.0] - 2026-12-04
+
+### Added
+- **Aviso de versão nova:** ao abrir, o app consulta a última release do GitHub e, se houver uma mais nova, mostra "Nova versão X disponível · Baixar" na barra inferior (abre a página da release). Dá para dispensar o aviso e para verificar de novo pela paleta Ctrl+K ("Verificar atualizações"). Só lê a API pública, sem enviar dados; sem internet nada acontece. Para desligar: variável de ambiente `CLEANERPRO_NO_UPDATE_CHECK=1`.
+- O workflow de release falha se a tag não bater com a `<Version>` do projeto (evita um aviso de atualização que nunca some).
+
+### Fixed
+- README: contagem de testes do motor atualizada.
+
 ## [5.2.0] - 2026-12-04
 
 ### Added
@@ -160,7 +169,8 @@ Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP
 WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
 SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
 
-[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.2.0...HEAD
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.3.0...HEAD
+[5.3.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.3.0
 [5.2.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.2.0
 [5.1.3]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.1.3
 [5.1.2]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#512---2026-12-02

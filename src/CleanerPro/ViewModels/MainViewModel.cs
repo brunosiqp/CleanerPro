@@ -101,6 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
             c.GroupColor = GroupPalette.Shade(GroupPalette.For(c.Category.Group), i);
         }
         InitVisuals();
+        InitUpdate();
 
         ApplyPreset(CleanupPreset.Quick);
         RefreshDisk();
@@ -151,7 +152,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string AppVersion => "CleanerPro " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(2) ?? "5.1");
+    public string AppVersion => "CleanerPro " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(2) ?? "5.2");
 
     // ───────────────────────── Modo / opções ─────────────────────────
     private CleanupPreset _preset = CleanupPreset.Quick;

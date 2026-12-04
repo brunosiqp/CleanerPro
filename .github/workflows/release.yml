@@ -23,6 +23,13 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Conferir que a tag bate com a versão do projeto
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}".TrimStart('v')
+          $ver = ([xml](Get-Content src/CleanerPro/CleanerPro.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($tag -ne $ver) { throw "A tag v$tag não bate com <Version>$ver</Version> no CleanerPro.csproj. O app avisaria 'versão nova' para sempre. Atualize o .csproj e o app.manifest e crie a tag de novo." }
+
       - name: Testes do motor
         run: dotnet run --project tests/CleanerPro.CoreTests -c Release
 
