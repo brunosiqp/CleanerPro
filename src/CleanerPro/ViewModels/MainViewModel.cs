@@ -16,6 +16,7 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private const int MaxLogEntries = 400;
 
+    private readonly VmEnvironment _env;
     private readonly AppLogger _log;
     private readonly CleanupEngine _engine;
     private readonly ReportStore _reports;
@@ -26,8 +27,10 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _applyingPreset;
     private long _runFreed;
 
-    public MainViewModel()
+    public MainViewModel(VmEnvironment? environment = null)
     {
+        _env = environment ?? VmEnvironment.Real();
+        ProfileNames = _env.Profiles;
         AppPaths.Ensure();
         _log = new AppLogger(AppPaths.LogsDir);
         _engine = new CleanupEngine(_log) { PathObserver = p => _latestPath = p };
@@ -77,6 +80,18 @@ public sealed partial class MainViewModel : ObservableObject
             if (path is not null && File.Exists(path)) Open(path);
         });
         RefreshHistoryCommand = new RelayCommand(LoadHistory);
+        ExportAnonymizedCommand = new RelayCommand(p =>
+        {
+            var report = p switch { HistoryItemViewModel h => h.Report, ResultViewModel r => r.Report, _ => Result?.Report };
+            if (report is null) return;
+            try
+            {
+                var path = _reports.SaveAnonymized(report);
+                _log.Success($"Relatório anônimo salvo em {path}");
+                Open(path);
+            }
+            catch (Exception ex) { _log.Warning($"Não foi possível gerar o relatório anônimo: {ex.Message}"); }
+        });
 
         var perGroup = new Dictionary<CategoryGroup, int>();
         foreach (var c in categories)
@@ -116,6 +131,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ICommand OpenReportsFolderCommand { get; }
     public ICommand OpenReportCommand { get; }
     public ICommand RefreshHistoryCommand { get; }
+    public ICommand ExportAnonymizedCommand { get; }
 
     // ───────────────────────── Navegação ─────────────────────────
     private AppPage _currentPage = AppPage.Dashboard;
@@ -180,7 +196,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Contas locais desta máquina (a atual primeiro).</summary>
-    public IReadOnlyList<string> ProfileNames { get; } = PathUtil.Profiles(allUsers: true).Select(p => p.Name).ToList();
+    public IReadOnlyList<string> ProfileNames { get; }
     public int ProfileCount => ProfileNames.Count;
 
     public string ScopeSummary => AllUsers
@@ -348,6 +364,8 @@ public sealed partial class MainViewModel : ObservableObject
     public double DiskUsedFraction { get => _diskUsedFraction; private set => SetProperty(ref _diskUsedFraction, value); }
 
     private long _diskTotalBytes;
+    private long _diskFreeBytes;
+    private bool _syncingDisks;
     public double DiskRecoverableFraction => _diskTotalBytes > 0 ? Math.Min(DiskUsedFraction, (double)TotalFoundBytes / _diskTotalBytes) : 0;
     public string DiskUsedPercentText => $"{DiskUsedFraction * 100:0}%";
     public bool DiskIsCritical => DiskUsedFraction >= 0.9;
@@ -450,6 +468,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (AllUsers && ProfileCount > 1)
             ConfirmWarnings.Add($"Inclui as {ProfileCount} contas da máquina ({ProfileNamesPreview}). Contas conectadas agora podem ter arquivos em uso.");
+        var chosenDisks = Disks.Where(d => d.IsSelected).ToList();
+        if (chosenDisks.Count > 1)
+            ConfirmWarnings.Add($"Inclui {chosenDisks.Count} discos: {string.Join(", ", chosenDisks.Select(d => d.Letter))}. A mesma limpeza vale para todos eles.");
+        foreach (var removable in chosenDisks.Where(d => d.IsRemovable))
+            ConfirmWarnings.Add($"{removable.Letter} é um disco removível (pendrive ou cartão). Confirme que é isso mesmo.");
         if (CreateRestorePoint) ConfirmWarnings.Add("Um ponto de restauração será criado antes da limpeza.");
         OnPropertyChanged(nameof(HasConfirmWarnings));
         ShowConfirm = true;
@@ -578,6 +601,8 @@ public sealed partial class MainViewModel : ObservableObject
             Profiles = [.. result.Profiles],
             LogPath = _log.FilePath
         };
+        foreach (var d in result.Disks)
+            report.Disks.Add(new DiskReport { Root = d.Root, Label = d.Label, Total = d.Total, FreeBefore = d.FreeBefore, FreeAfter = d.FreeAfter });
         foreach (var r in result.Categories)
         {
             report.BytesFreed += r.Stats.Bytes;
@@ -605,11 +630,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ═════════════════════════ Auxiliares ═════════════════════════
 
-    private CleanupOptions BuildOptions() => new()
+    internal CleanupOptions BuildOptions() => new()
     {
         SkipRecentFiles = SkipRecentFiles,
         CreateRestorePoint = CreateRestorePoint,
-        AllUsers = AllUsers
+        AllUsers = AllUsers,
+        // Sem discos detectados (falha de leitura): cai no comportamento anterior, sem filtro.
+        SelectedDrives = Disks.Count == 0 ? null : CleanupOptions.RootSet(Disks.Where(d => d.IsSelected).Select(d => d.Root))
     };
 
     private void ApplyPreset(CleanupPreset preset)
@@ -677,19 +704,94 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Relê os discos do computador e soma os que estão marcados. Discos novos entram marcados (pendrives, não).</summary>
     private void RefreshDisk()
     {
-        var (total, free, label) = DiskInfo.GetSystemDrive();
+        _syncingDisks = true;
+        try
+        {
+            var current = _env.Volumes();
+            var byRoot = current.ToDictionary(v => v.Root, StringComparer.OrdinalIgnoreCase);
+
+            for (int i = Disks.Count - 1; i >= 0; i--)
+                if (!byRoot.ContainsKey(Disks[i].Root)) { Disks[i].PropertyChanged -= OnDiskPropertyChanged; Disks.RemoveAt(i); }
+
+            foreach (var volume in current)
+            {
+                var existing = Disks.FirstOrDefault(d => string.Equals(d.Root, volume.Root, StringComparison.OrdinalIgnoreCase));
+                if (existing is not null) { existing.Update(volume); continue; }
+                var vm = new DiskViewModel(volume, selected: volume.Kind != VolumeKind.Removable);
+                vm.PropertyChanged += OnDiskPropertyChanged;
+                Disks.Add(vm);
+            }
+            if (Disks.Count > 0 && !Disks.Any(d => d.IsSelected)) Disks[0].IsSelected = true;
+        }
+        finally { _syncingDisks = false; }
+
+        var chosen = Disks.Where(d => d.IsSelected).Select(d => d.Volume).ToList();
+        long total = chosen.Sum(v => v.Total), free = chosen.Sum(v => v.Free);
+        if (chosen.Count == 0)
+        {
+            var (t, f, _) = DiskInfo.GetSystemDrive();
+            total = t; free = f;
+        }
         var used = Math.Max(0, total - free);
-        DiskLabel = $"{label} ({DiskInfo.SystemDriveRoot.TrimEnd('\\')})";
+        DiskLabel = chosen.Count switch
+        {
+            0 => $"Disco local ({DiskInfo.SystemDriveRoot.TrimEnd('\\')})",
+            1 => chosen[0].DisplayName,
+            _ => $"{chosen.Count} discos"
+        };
         DiskTotalText = ByteFormat.Format(total);
         DiskFreeText = ByteFormat.Format(free);
         DiskUsedText = ByteFormat.Format(used);
         _diskTotalBytes = total;
+        _diskFreeBytes = free;
         DiskUsedFraction = total > 0 ? (double)used / total : 0;
         OnPropertyChanged(nameof(DiskRecoverableFraction));
         OnPropertyChanged(nameof(DiskUsedPercentText));
         OnPropertyChanged(nameof(DiskIsCritical));
+        OnPropertyChanged(nameof(DisksSummary));
+        OnPropertyChanged(nameof(HasMultipleDisks));
+        OnPropertyChanged(nameof(HeroValue));
+        OnPropertyChanged(nameof(HeroSubtitle));
+    }
+
+    private void OnDiskPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_syncingDisks || e.PropertyName != nameof(DiskViewModel.IsSelected) || sender is not DiskViewModel changed) return;
+
+        // Pelo menos um disco precisa ficar marcado.
+        if (!Disks.Any(d => d.IsSelected)) { changed.IsSelected = true; return; }
+
+        RefreshDisk();
+        if (HasScanResults)
+            StatusDetail = "Discos alterados. Analise de novo para atualizar os tamanhos.";
+    }
+
+    /// <summary>Todos os discos que o app enxerga neste computador (fixos e removíveis).</summary>
+    public ObservableCollection<DiskViewModel> Disks { get; } = [];
+    public bool HasMultipleDisks => Disks.Count > 1;
+
+    public string DisksSummary
+    {
+        get
+        {
+            var chosen = Disks.Count(d => d.IsSelected);
+            return Disks.Count <= 1 ? "1 disco neste computador"
+                 : chosen == Disks.Count ? $"Todos os {Disks.Count} discos"
+                 : $"{chosen} de {Disks.Count} discos";
+        }
+    }
+
+    /// <summary>Trecho do subtítulo da Visão geral: só aparece quando há mais de um disco marcado.</summary>
+    private string DisksScopeSuffix
+    {
+        get
+        {
+            var chosen = Disks.Count(d => d.IsSelected);
+            return chosen > 1 ? $" e {chosen} discos" : "";
+        }
     }
 
     private void LoadHistory()

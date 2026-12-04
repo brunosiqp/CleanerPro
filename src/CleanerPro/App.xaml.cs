@@ -12,7 +12,14 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        _singleInstance = new Mutex(true, @"Global\CleanerPro.SingleInstance", out var isFirst);
+        var demo = e.Args.Contains("--demo", StringComparer.OrdinalIgnoreCase);
+        if (demo)
+        {
+            DemoMode.Enable(e.Args);
+            DemoMode.SeedHistory();
+        }
+
+        _singleInstance = new Mutex(true, demo ? @"Global\CleanerPro.Demo" : @"Global\CleanerPro.SingleInstance", out var isFirst);
         if (!isFirst)
         {
             MessageBox.Show("O CleanerPro já está em execução.", "CleanerPro",

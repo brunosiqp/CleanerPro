@@ -16,13 +16,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        var vm = new MainViewModel();
+        var vm = new MainViewModel(DemoMode.Enabled ? DemoMode.Environment : null);
         DataContext = vm;
         FitToWorkArea();
         StateChanged += (_, _) => UpdateMaximizeButton();
 
         // Indicador deslizante da navegação
         Loaded += (_, _) => MoveNavIndicator(animate: false);
+        if (DemoMode.Enabled)
+            Loaded += (_, _) => Dispatcher.BeginInvoke(() => DemoMode.Apply(vm), System.Windows.Threading.DispatcherPriority.ContextIdle);
         NavTabs.SizeChanged += (_, _) => MoveNavIndicator(animate: false);
         vm.PropertyChanged += (_, e) =>
         {

@@ -67,4 +67,45 @@ public sealed class ResultViewModel
     public IReadOnlyList<ResultCategoryViewModel> Categories { get; }
 }
 
+/// <summary>Um disco na lista de abrangência: marcar inclui o disco em análise e limpeza.</summary>
+public sealed class DiskViewModel : ObservableObject
+{
+    private static readonly System.Windows.Media.SolidColorBrush Normal = GroupPalette.Brush(System.Windows.Media.Color.FromRgb(0x6E, 0xE7, 0xB7));
+    private static readonly System.Windows.Media.SolidColorBrush Warn = GroupPalette.Brush(System.Windows.Media.Color.FromRgb(0xFB, 0xBF, 0x24));
+    private static readonly System.Windows.Media.SolidColorBrush Critical = GroupPalette.Brush(System.Windows.Media.Color.FromRgb(0xF8, 0x71, 0x71));
+
+    public DiskViewModel(DiskVolume volume, bool selected)
+    {
+        Volume = volume;
+        _isSelected = selected;
+    }
+
+    public DiskVolume Volume { get; private set; }
+    public string Root => Volume.Root;
+    public string Letter => Volume.Letter;
+    public string Name => string.IsNullOrWhiteSpace(Volume.Label) ? "Disco local" : Volume.Label;
+    public string KindText => Volume.Kind switch
+    {
+        VolumeKind.System => "Sistema",
+        VolumeKind.Removable => "Removível",
+        _ => "Disco"
+    };
+    public bool IsRemovable => Volume.Kind == VolumeKind.Removable;
+    public string SizeText => $"{ByteFormat.Format(Volume.Free)} livres de {ByteFormat.Format(Volume.Total)}";
+    public double UsedFraction => Volume.UsedFraction;
+    public System.Windows.Media.Brush UsedBrush => UsedFraction >= 0.9 ? Critical : UsedFraction >= 0.8 ? Warn : Normal;
+
+    private bool _isSelected;
+    public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
+
+    public void Update(DiskVolume volume)
+    {
+        Volume = volume;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(UsedFraction));
+        OnPropertyChanged(nameof(UsedBrush));
+    }
+}
+
 public sealed record TopItemViewModel(string Name, string Glyph, string SizeText, double Fraction);

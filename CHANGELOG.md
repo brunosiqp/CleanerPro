@@ -11,6 +11,28 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Added
+- **Relatório anônimo:** botão "Anônimo" no Histórico e na tela de resultado gera uma cópia (TXT e JSON, em `RelatoriosAnonimizados`) sem nome do computador, dos usuários, dos discos e dos caminhos, para compartilhar.
+- **Modo demonstração** (`CleanerPro.exe --demo`): discos e contas fictícios e histórico de exemplo, usado nas capturas de tela. Não toca na máquina.
+- Testes da interface: `tests/CleanerPro.UiTests` instancia o ViewModel e confere totais, seleção de discos, confirmação e relatório anônimo.
+- CI roda os testes da interface e o `XamlCheck`; o workflow de release assina o `.exe` quando houver certificado (ver `docs/ASSINATURA.md`).
+- **Vários discos:** o app lista todos os discos do computador (HDs e SSDs internos ou externos, e pendrives como
+  "removíveis") e aplica a mesma análise e limpeza a todos os que estiverem marcados. Discos fixos vêm marcados;
+  removíveis, não. Pelo menos um disco fica sempre marcado.
+- Lista de discos na tela de Revisão (letra, nome, uso e espaço livre) e itens "Incluir/Excluir disco" na paleta Ctrl+K.
+- Categoria **Steam: bibliotecas em todos os discos**: limpa `steamapps\shadercache` e `steamapps\temp` das
+  bibliotecas de cada disco (lidas de `libraryfolders.vdf`). Jogos, saves e downloads em andamento não são tocados.
+- Relatório com o espaço livre de cada disco antes e depois. Relatórios antigos continuam abrindo.
+- Testes de seleção de discos, proteção por disco e descoberta de bibliotecas Steam.
+
+### Changed
+- A tela de Revisão ganhou uma faixa de discos e a coluna de opções passou a rolar quando a janela é baixa.
+- A Lixeira é esvaziada disco a disco (conta atual e demais contas), respeitando os discos marcados.
+- Os totais da Visão geral somam os discos marcados, em vez de mostrar só o disco do sistema.
+- O SafetyGuard passou a proteger `Windows`, `Program Files`, `Users`, `ProgramData`, `System Volume Information`
+  e similares em qualquer disco, não só no do sistema (outra instalação do Windows, por exemplo).
+- Os testes pulam os casos de link simbólico quando o Windows não dá privilégio para criá-los (antes, quebravam).
+
 ## [5.1.3] - 2026-12-02
 
 ### Changed
@@ -39,6 +61,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Links abrem no navegador sem herdar o modo administrador (passam pelo `explorer.exe`).
 
 ## [5.1.0] - 2026-12-01
+
+### Changed
+- A categoria de temporários por conta foi absorvida por "Temporários dos usuários" (opção **Todos os usuários**). Com isso o catálogo foi de 32 para 31 categorias; a Steam
+  de todos os discos (versão não lançada abaixo) o devolve a 32.
 
 ### Added
 - Opção **Todos os usuários** (ligada por padrão): as categorias por usuário valem para cada conta local, incluindo

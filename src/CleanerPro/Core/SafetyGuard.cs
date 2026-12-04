@@ -53,6 +53,31 @@ public static class SafetyGuard
         return [.. set];
     }
 
+    private static readonly HashSet<string> ProtectedTopLevel = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "Program Files", "Program Files (x86)", "ProgramData", "Users", "Documents and Settings",
+        "System Volume Information", "$Recycle.Bin", "Recovery", "Boot", "EFI", "PerfLogs", "Windows.old"
+    };
+
+    private static readonly HashSet<string> ProtectedUnderWindows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "System32", "SysWOW64", "WinSxS", "servicing", "Fonts", "Boot"
+    };
+
+    /// <summary>
+    /// Verdadeiro para X:\Windows, X:\Program Files, X:\Users etc. (e X:\Windows\System32…) em qualquer unidade.
+    /// Subpastas como X:\Users\ana\AppData\Local\Temp continuam permitidas: quem decide é a lista de alvos.
+    /// </summary>
+    internal static bool IsProtectedOnAnyVolume(string root, string normalized)
+    {
+        if (normalized.Length <= root.Length) return false;
+        var parts = normalized[root.Length..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return ProtectedTopLevel.Contains(parts[0]);
+        if (parts.Length == 2 && parts[0].Equals("Windows", StringComparison.OrdinalIgnoreCase))
+            return ProtectedUnderWindows.Contains(parts[1]);
+        return false;
+    }
+
     public static bool IsAllowedRoot(string path)
     {
         string normalized;
@@ -62,6 +87,10 @@ public static class SafetyGuard
         var root = Path.GetPathRoot(normalized);
         if (root is null || string.Equals(root.TrimEnd('\\'), normalized.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             return false;
+
+        // Discos que não são o do sistema (ou outra instalação do Windows em outro disco) não aparecem
+        // na lista fixa acima; por isso as pastas de nível superior mais sensíveis são barradas em qualquer unidade.
+        if (IsProtectedOnAnyVolume(root, normalized)) return false;
 
         foreach (var p in Protected.Value)
         {

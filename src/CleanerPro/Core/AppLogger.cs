@@ -6,7 +6,8 @@ public sealed record LogEntry(DateTime Time, LogLevel Level, string Message);
 
 public static class AppPaths
 {
-    public static string DataRoot { get; } = Path.Combine(
+    /// <summary>A variável CLEANERPRO_DATA troca a pasta de dados (usada pelo modo demo e pelos testes).</summary>
+    public static string DataRoot { get; } = Environment.GetEnvironmentVariable("CLEANERPRO_DATA") is { Length: > 0 } custom ? custom : Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleanerPro");
 
     /// <summary>Pasta usada pelas versões anteriores (nome antigo do produto).</summary>

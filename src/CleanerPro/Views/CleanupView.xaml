@@ -4,6 +4,36 @@
              xmlns:c="clr-namespace:CleanerPro.Controls"
              xmlns:vm="clr-namespace:CleanerPro.ViewModels"
              xmlns:core="clr-namespace:CleanerPro.Core">
+    <UserControl.Resources>
+        <!-- Cartão de seleção de disco -->
+        <Style x:Key="DiskChip" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Chip" CornerRadius="10" Padding="12,9" BorderThickness="1"
+                                Background="{StaticResource GlassBrush}" BorderBrush="{StaticResource StrokeBrush}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource GlassStrongBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="48,0,40,16">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -38,13 +68,48 @@
                 </Border>
             </Grid>
 
-            <Grid Grid.Row="1" Margin="0,22,0,8">
-                <StackPanel Orientation="Horizontal" Margin="-10,0,0,0">
-                    <Button Style="{StaticResource LinkButton}" Command="{Binding SelectAllCommand}" Content="Marcar tudo"/>
-                    <Button Style="{StaticResource LinkButton}" Command="{Binding SelectNoneCommand}" Content="Desmarcar tudo"/>
+            <StackPanel Grid.Row="1" Margin="0,18,0,8">
+                <!-- Discos: só aparece quando há mais de um -->
+                <StackPanel Visibility="{Binding HasMultipleDisks, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,10">
+                    <Grid>
+                        <TextBlock Text="DISCOS" Style="{StaticResource Eyebrow}"/>
+                        <TextBlock Text="{Binding DisksSummary}" Style="{StaticResource Muted}" HorizontalAlignment="Right"/>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Disks}" Margin="0,10,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:DiskViewModel}">
+                                <CheckBox Style="{StaticResource DiskChip}" IsChecked="{Binding IsSelected}" Margin="0,0,10,10"
+                                          IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <StackPanel MinWidth="140" ToolTip="{Binding KindText}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Letter}" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Name}" FontSize="13" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="90"/>
+                                            <TextBlock Text="removível" Style="{StaticResource Muted}" FontSize="11" Margin="8,2,0,0"
+                                                       Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}"/>
+                                        </StackPanel>
+                                        <c:UsageBar Height="3" Margin="0,7,0,0" UsedFraction="{Binding UsedFraction}"
+                                                    TrackBrush="{StaticResource TrackBrush}" UsedBrush="{Binding UsedBrush}"/>
+                                        <TextBlock Text="{Binding SizeText}" Style="{StaticResource Muted}" FontSize="11" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
-                <TextBlock Text="{Binding SelectedSummary}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-            </Grid>
+
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Margin="-10,0,0,0">
+                        <Button Style="{StaticResource LinkButton}" Command="{Binding SelectAllCommand}" Content="Marcar tudo"/>
+                        <Button Style="{StaticResource LinkButton}" Command="{Binding SelectNoneCommand}" Content="Desmarcar tudo"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding SelectedSummary}" Style="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+            </StackPanel>
 
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="-14,0,0,0" Padding="0,0,10,0">
                 <ItemsControl ItemsSource="{Binding CategoriesView}" Margin="0,0,0,16">
@@ -132,11 +197,12 @@
         </Grid>
 
         <!-- ═══════════════ PAINEL LATERAL ═══════════════ -->
-        <Grid Grid.Column="2" Margin="0,4,0,0">
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Margin="0,4,-10,0" Padding="0,0,10,0">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <Border Style="{StaticResource Card}" Padding="24">
@@ -224,7 +290,7 @@
             </Border>
 
             <!-- Atividade -->
-            <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="0">
+            <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="0" Height="240">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -266,5 +332,6 @@
                 </Grid>
             </Border>
         </Grid>
+        </ScrollViewer>
     </Grid>
 </UserControl>

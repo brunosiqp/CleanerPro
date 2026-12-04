@@ -14,11 +14,13 @@
 
 </div>
 
-<!-- CAPTURAS DE TELA: salve em docs/img/ e substitua este bloco, por exemplo:
-<p align="center"><img src="docs/img/visao-geral.png" width="800" alt="Visão geral"></p>
-Não use prints com nome de servidor, domínio ou contas de empresa. -->
+## Capturas de tela
 
-> 📷 Capturas de tela em breve.
+Tiradas no modo demonstração (`CleanerPro.exe --demo`): os discos, as contas e o histórico são fictícios.
+
+<p align="center"><img src="docs/img/visao-geral.png" width="800" alt="Visão geral após a análise"></p>
+<p align="center"><img src="docs/img/revisao.png" width="800" alt="Revisão: discos e categorias"></p>
+<p align="center"><img src="docs/img/historico.png" width="800" alt="Histórico de limpezas"></p>
 
 CleanerPro é a evolução do `Ultimate_Cleaner.bat` (v4.1) para um aplicativo **C# / WPF (.NET 8)** com interface
 moderna, **análise antes da limpeza** e um motor mais seguro e abrangente. Um único `.exe`, sem instalar o .NET.
@@ -31,7 +33,7 @@ moderna, **análise antes da limpeza** e um motor mais seguro e abrangente. Um �
 |---|---|
 | **Sistema** | TEMP do usuário e do Windows, miniaturas, INetCache, shaders DirectX, relatórios de erro, despejos de memória, logs com mais de 7 dias, Lixeira, cache de DNS |
 | **Navegadores** | Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e Firefox, em todos os perfis, incluindo caches de shader |
-| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam, VS Code, Slack |
+| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam (inclusive bibliotecas de jogos em outros discos), VS Code, Slack |
 | **GPU** | Caches de shader NVIDIA, AMD e Intel |
 | **Windows Update** | Download do Windows Update, Delivery Optimization, DISM `/StartComponentCleanup` e, como item avançado, `/ResetBase` |
 | **Desenvolvimento** | Caches de NuGet, npm, pip e Yarn |
@@ -61,6 +63,19 @@ TEMP, miniaturas, caches de navegadores e aplicativos, caches de GPU, relatório
 As contas vêm da lista oficial do Windows (`ProfileList` no registro); perfis temporários, pools do IIS e contas de sistema
 são ignorados. As pastas pessoais de todas as contas ficam protegidas, e o relatório lista as contas incluídas.
 Contas com sessão aberta podem ter arquivos em uso; eles são preservados.
+
+## Vários discos
+
+O CleanerPro enxerga todos os discos do computador: HDs e SSDs internos, discos externos que o Windows trata como
+fixos e pendrives (marcados como "removíveis"). Na tela **Revisão** cada disco aparece com letra, nome, uso e espaço livre.
+Os fixos vêm marcados; a mesma análise e a mesma limpeza valem para todos os marcados. Dá para excluir um disco
+(ou incluir um pendrive) com um clique, ou pela paleta `Ctrl+K`.
+
+- **Lixeira** de cada disco marcado, da sua conta e das demais.
+- **Bibliotecas Steam** em qualquer disco: só shaders compilados e temporários (`steamapps\shadercache` e `steamapps\temp`).
+- Contas cujo perfil fica em outro disco entram quando esse disco está marcado.
+- O **SafetyGuard** protege `Windows`, `Program Files`, `Users`, `ProgramData` e `System Volume Information` em qualquer disco.
+- O relatório mostra o espaço livre de cada disco antes e depois.
 
 ## Atalhos e paleta de comandos
 

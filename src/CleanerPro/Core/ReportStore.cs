@@ -13,8 +13,19 @@ public sealed class CategoryReport
     public string Outcome { get; set; } = "";
 }
 
+public sealed class DiskReport
+{
+    public string Root { get; set; } = "";
+    public string Label { get; set; } = "";
+    public long Total { get; set; }
+    public long FreeBefore { get; set; }
+    public long FreeAfter { get; set; }
+}
+
 public sealed class CleanupReport
 {
+    /// <summary>Um item por disco incluído. Relatórios antigos não têm este campo (lista vazia).</summary>
+    public List<DiskReport> Disks { get; set; } = [];
     public DateTime Date { get; set; }
     public string Mode { get; set; } = "";
     public double DurationSeconds { get; set; }
@@ -47,6 +58,37 @@ public sealed class ReportStore(string directory)
         report.TextPath = Path.Combine(Directory, $"Relatorio_{stamp}.txt");
         File.WriteAllText(report.TextPath, BuildText(report), Encoding.UTF8);
         File.WriteAllText(Path.Combine(Directory, $"Relatorio_{stamp}.json"), JsonSerializer.Serialize(report, Json), Encoding.UTF8);
+    }
+
+    /// <summary>Pasta das cópias sem dados pessoais, separada do histórico.</summary>
+    public string AnonymizedDirectory => Path.Combine(Directory, "Anonimizados");
+
+    /// <summary>
+    /// Cópia do relatório sem nome do computador, dos usuários e dos discos, e sem caminhos de log.
+    /// As contas viram "conta 1", "conta 2"… (só a quantidade importa para quem lê).
+    /// </summary>
+    public static CleanupReport Anonymize(CleanupReport report)
+    {
+        var copy = JsonSerializer.Deserialize<CleanupReport>(JsonSerializer.Serialize(report))!;
+        copy.Computer = "(oculto)";
+        copy.User = "(oculto)";
+        copy.Profiles = [.. report.Profiles.Select((_, i) => $"conta {i + 1}")];
+        copy.LogPath = null;
+        copy.TextPath = null;
+        foreach (var d in copy.Disks) d.Label = "";
+        return copy;
+    }
+
+    /// <summary>Grava a versão anonimizada (TXT e JSON) e devolve o caminho do TXT.</summary>
+    public string SaveAnonymized(CleanupReport report)
+    {
+        var anon = Anonymize(report);
+        System.IO.Directory.CreateDirectory(AnonymizedDirectory);
+        var stamp = report.Date.ToString("yyyy-MM-dd_HH-mm-ss");
+        var text = Path.Combine(AnonymizedDirectory, $"Relatorio_{stamp}_anonimo.txt");
+        File.WriteAllText(text, BuildText(anon), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(AnonymizedDirectory, $"Relatorio_{stamp}_anonimo.json"), JsonSerializer.Serialize(anon, Json), Encoding.UTF8);
+        return text;
     }
 
     public List<CleanupReport> LoadAll(int max = 200)
@@ -91,6 +133,14 @@ public sealed class ReportStore(string directory)
         sb.AppendLine($" Em uso (ignorados) ...: {r.LockedFiles:N0}");
         sb.AppendLine($" Sem permissão ........: {r.DeniedFiles:N0}");
         sb.AppendLine($" Recentes preservados .: {r.SkippedRecent:N0}");
+        if (r.Disks.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine(" DISCOS (espaço livre antes → depois)");
+            sb.AppendLine(" ------------------------------------------------------------");
+            foreach (var d in r.Disks)
+                sb.AppendLine($" {d.Root.TrimEnd('\\'),-4} {d.Label,-24} {ByteFormat.Format(d.FreeBefore),10} → {ByteFormat.Format(d.FreeAfter),10}");
+        }
         sb.AppendLine();
         sb.AppendLine(" DETALHES POR CATEGORIA");
         sb.AppendLine(" ------------------------------------------------------------");

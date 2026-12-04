@@ -312,6 +312,10 @@
                             <Run Text="Espaço livre:"/> <Run Text="{Binding DiskText, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/>
                         </TextBlock>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource GlassButton}" Content="Relatório anônimo" Margin="0,0,10,0"
+                                    ToolTip="Gera uma cópia sem nome do computador, dos usuários e dos caminhos, para compartilhar"
+                                    Command="{Binding DataContext.ExportAnonymizedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
                             <Button Style="{StaticResource GlassButton}" Content="Relatório" Margin="0,0,10,0"
                                     Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}"/>

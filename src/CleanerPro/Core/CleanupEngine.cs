@@ -29,9 +29,16 @@ public sealed class CleanupEngine(AppLogger log)
     private CleanupRunResult Clean(IReadOnlyList<CleanupCategory> categories, CleanupOptions options,
         IProgress<EngineProgress> progress, CancellationToken ct)
     {
-        var result = new CleanupRunResult { StartedAt = DateTime.Now, FreeBefore = DiskInfo.FreeBytes };
+        var volumesBefore = VolumeCatalog.Selected(options);
+        var result = new CleanupRunResult
+        {
+            StartedAt = DateTime.Now,
+            FreeBefore = volumesBefore.Count > 0 ? volumesBefore.Sum(v => v.Free) : DiskInfo.FreeBytes
+        };
         var clock = Stopwatch.StartNew();
         log.Info($"===== Limpeza iniciada: {categories.Count} categorias. Espaço livre: {ByteFormat.Format(result.FreeBefore)} =====");
+        if (options.SelectedDrives is not null)
+            log.Info($"Discos incluídos ({volumesBefore.Count}): {string.Join(", ", volumesBefore.Select(v => v.DisplayName))}");
         var profiles = PathUtil.Profiles(options.AllUsers);
         result.Profiles.AddRange(profiles.Select(p => p.Name));
         log.Info(options.AllUsers
@@ -121,7 +128,13 @@ public sealed class CleanupEngine(AppLogger log)
         }
 
         result.Duration = clock.Elapsed;
-        result.FreeAfter = DiskInfo.FreeBytes;
+        var volumesAfter = VolumeCatalog.Selected(options).ToDictionary(v => v.Root, StringComparer.OrdinalIgnoreCase);
+        foreach (var before in volumesBefore)
+        {
+            var free = volumesAfter.TryGetValue(before.Root, out var after) ? after.Free : before.Free;
+            result.Disks.Add(new DiskResult(before.Root, before.Label, before.Total, before.Free, free));
+        }
+        result.FreeAfter = result.Disks.Count > 0 ? result.Disks.Sum(d => d.FreeAfter) : DiskInfo.FreeBytes;
         log.Info($"===== Limpeza {(result.Cancelled ? "cancelada" : "concluída")} em {result.Duration:mm\\:ss}. " +
                  $"Espaço livre: {ByteFormat.Format(result.FreeAfter)} =====");
         return result;

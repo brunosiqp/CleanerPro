@@ -40,7 +40,7 @@ public sealed partial class MainViewModel
 
     public double HeroValue => Stage switch
     {
-        HomeStage.Idle => DiskInfo.GetSystemDrive().Free,
+        HomeStage.Idle => _diskFreeBytes,
         HomeStage.Cleaning => _runFreed,
         HomeStage.Done => _lastRun?.BytesFreed ?? 0,
         _ => TotalFoundBytes
@@ -75,7 +75,7 @@ public sealed partial class MainViewModel
 
     public string HeroSubtitle => Stage switch
     {
-        HomeStage.Idle => $"A análise verifica {Categories.Count} categorias em {(AllUsers && ProfileCount > 1 ? $"{ProfileCount} contas deste computador" : "sua conta")}. Nada é removido sem a sua confirmação.",
+        HomeStage.Idle => $"A análise verifica {Categories.Count} categorias em {(AllUsers && ProfileCount > 1 ? $"{ProfileCount} contas deste computador" : "sua conta")}{DisksScopeSuffix}. Nada é removido sem a sua confirmação.",
         HomeStage.Scanning or HomeStage.Cleaning => StatusDetail,
         HomeStage.Done when _lastRun is not null =>
             $"{_lastRun.FilesDeleted:N0} arquivos removidos em {HistoryItemViewModel.FormatDuration(_lastRun.DurationSeconds)}. Arquivos em uso foram preservados.",
@@ -221,6 +221,15 @@ public sealed partial class MainViewModel
             ScopeSummary, "\uE716", "", () => AllUsers = !AllUsers, "usuarios todos perfis contas");
         yield return new PaletteItem(CreateRestorePoint ? "Desativar: ponto de restauração" : "Ativar: ponto de restauração",
             "Cria um antes de limpar", "", "", () => CreateRestorePoint = !CreateRestorePoint, "opcao backup");
+        foreach (var disk in Disks)
+        {
+            var d = disk;
+            yield return new PaletteItem(
+                (d.IsSelected ? "Excluir da limpeza o disco " : "Incluir na limpeza o disco ") + d.Letter,
+                $"{d.Name} · {d.SizeText}", "", "",
+                () => { if (IsIdle) d.IsSelected = !d.IsSelected; },
+                "disco hd ssd unidade volume");
+        }
         yield return new PaletteItem("Sobre o CleanerPro", $"Versão, recursos e autor · {AuthorName}", "\uE946", "", () => ShowAbout = true, "about info creditos autor");
         yield return new PaletteItem("GitHub do autor", GitHubUrl, "\uE774", "", () => OpenInBrowser(GitHubUrl), "bruno siqueira codigo");
         yield return new PaletteItem("LinkedIn do autor", LinkedInUrl, "\uE774", "", () => OpenInBrowser(LinkedInUrl), "bruno siqueira perfil");

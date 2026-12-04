@@ -145,9 +145,15 @@
                                                    Foreground="{StaticResource TextSecondaryBrush}"/>
                                         <TextBlock Grid.Column="4" Text="{Binding DurationText}" Style="{StaticResource Num}"
                                                    Foreground="{StaticResource TextSecondaryBrush}"/>
-                                        <Button Grid.Column="5" Style="{StaticResource LinkButton}" HorizontalAlignment="Right" Content="Relatório"
-                                                Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
+                                        <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button Style="{StaticResource LinkButton}" Content="Relatório"
+                                                    Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Style="{StaticResource LinkButton}" Content="Anônimo"
+                                                    ToolTip="Gera uma cópia sem nome do computador, dos usuários e dos caminhos, para compartilhar"
+                                                    Command="{Binding DataContext.ExportAnonymizedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                                 <DataTemplate.Triggers>

@@ -53,9 +53,22 @@ public sealed class FolderTarget : ICleanupTarget
             }
         }
 
+        SweepRoots.Run(roots, settings, ctx, stats, ct);
+        return stats;
+    }
+}
+
+/// <summary>Varre uma lista de pastas raiz com todas as proteções (disco selecionado, links, SafetyGuard).</summary>
+internal static class SweepRoots
+{
+    public static void Run(IEnumerable<string> roots, SweepSettings settings, CleanupContext ctx, SweepStats stats, CancellationToken ct)
+    {
         foreach (var root in PathUtil.DistinctExistingDirectories(roots))
         {
             ct.ThrowIfCancellationRequested();
+
+            // Disco desmarcado pelo usuário: nada nele é analisado nem removido.
+            if (!ctx.Options.IncludesPath(root)) continue;
 
             var effective = root;
             var info = new DirectoryInfo(root);
@@ -64,6 +77,7 @@ public sealed class FolderTarget : ICleanupTarget
                 // Pasta raiz é um link (ex.: TEMP em outro disco): valida o destino real.
                 try { effective = info.ResolveLinkTarget(true)?.FullName ?? root; }
                 catch { continue; }
+                if (!ctx.Options.IncludesPath(effective)) continue;
             }
 
             if (!SafetyGuard.IsAllowedRoot(root) || !SafetyGuard.IsAllowedRoot(effective))
@@ -77,6 +91,26 @@ public sealed class FolderTarget : ICleanupTarget
             if (!ctx.DryRun)
                 ctx.Log.Info($"Processado: {root} ({ByteFormat.Format(stats.Bytes - before)})");
         }
+    }
+}
+
+/// <summary>
+/// Limpa pastas que existem em cada disco selecionado (ex.: bibliotecas de jogos). A função recebe o volume
+/// e devolve as pastas dele; a pasta em si é preservada, como no <see cref="FolderTarget"/>.
+/// </summary>
+public sealed class VolumeFolderTarget(Func<DiskVolume, IEnumerable<string>> foldersOf) : ICleanupTarget
+{
+    public SweepStats Execute(CleanupContext ctx, CancellationToken ct)
+    {
+        var stats = new SweepStats();
+        var settings = new SweepSettings(null, true, null);
+        var roots = new List<string>();
+        foreach (var volume in VolumeCatalog.Selected(ctx.Options))
+        {
+            try { roots.AddRange(foldersOf(volume)); }
+            catch (Exception ex) { ctx.Log.Warning($"Falha ao listar pastas de {volume.Letter}: {ex.Message}"); }
+        }
+        SweepRoots.Run(roots, settings, ctx, stats, ct);
         return stats;
     }
 }
@@ -96,7 +130,7 @@ public sealed class FileTarget(params string[] files) : ICleanupTarget
         foreach (var path in paths)
         {
             ct.ThrowIfCancellationRequested();
-            if (!File.Exists(path)) continue;
+            if (!File.Exists(path) || !ctx.Options.IncludesPath(path)) continue;
             var dir = Path.GetDirectoryName(path);
             if (dir is null) continue;
             FileSweeper.ProcessFile(new FileInfo(path), settings, ctx, stats);
@@ -114,16 +148,29 @@ public sealed class RecycleBinTarget : ICleanupTarget
 {
     public SweepStats Execute(CleanupContext ctx, CancellationToken ct)
     {
-        var stats = CurrentUser(ctx);
+        var stats = new SweepStats();
+        if (ctx.Options.SelectedDrives is null)
+        {
+            stats.Merge(CurrentUser(ctx, null)); // sem filtro: a API esvazia a Lixeira de todos os discos
+        }
+        else
+        {
+            foreach (var volume in VolumeCatalog.Selected(ctx.Options))
+            {
+                ct.ThrowIfCancellationRequested();
+                stats.Merge(CurrentUser(ctx, volume.Root));
+            }
+        }
         if (ctx.Options.AllUsers) stats.Merge(OtherUsers(ctx, ct));
         return stats;
     }
 
-    private static SweepStats CurrentUser(CleanupContext ctx)
+    private static SweepStats CurrentUser(CleanupContext ctx, string? driveRoot)
     {
         var stats = new SweepStats();
+        var where = driveRoot is null ? "" : $" em {driveRoot.TrimEnd('\\')}";
         var info = new Native.SHQUERYRBINFO { cbSize = Marshal.SizeOf<Native.SHQUERYRBINFO>() };
-        if (Native.SHQueryRecycleBin(null, ref info) == 0)
+        if (Native.SHQueryRecycleBin(driveRoot, ref info) == 0)
         {
             stats.Bytes = info.i64Size;
             stats.Files = (int)Math.Min(int.MaxValue, info.i64NumItems);
@@ -131,14 +178,14 @@ public sealed class RecycleBinTarget : ICleanupTarget
 
         if (ctx.DryRun || stats.Files == 0) return stats;
 
-        var hr = Native.SHEmptyRecycleBin(IntPtr.Zero, null,
+        var hr = Native.SHEmptyRecycleBin(IntPtr.Zero, driveRoot,
             Native.SHERB_NOCONFIRMATION | Native.SHERB_NOPROGRESSUI | Native.SHERB_NOSOUND);
         if (hr != 0 && hr != unchecked((int)0x8000FFFF))
         {
-            ctx.Log.Warning($"Lixeira: não foi possível esvaziar completamente (0x{hr:X8}).");
+            ctx.Log.Warning($"Lixeira{where}: não foi possível esvaziar completamente (0x{hr:X8}).");
             return new SweepStats();
         }
-        ctx.Log.Info($"Lixeira de {Environment.UserName} esvaziada ({stats.Files} itens).");
+        ctx.Log.Info($"Lixeira de {Environment.UserName}{where} esvaziada ({stats.Files} itens).");
         return stats;
     }
 
@@ -159,7 +206,8 @@ public sealed class RecycleBinTarget : ICleanupTarget
 
         foreach (var drive in DriveInfo.GetDrives())
         {
-            if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+            if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady) continue;
+            if (!ctx.Options.IncludesDrive(drive.Name)) continue;
             var bin = Path.Combine(drive.RootDirectory.FullName, "$Recycle.Bin");
             if (!Directory.Exists(bin)) continue;
 

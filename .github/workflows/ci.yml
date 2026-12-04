@@ -18,3 +18,13 @@ jobs:
         run: dotnet build CleanerPro.sln -c Release
       - name: Testes do motor
         run: dotnet run --project tests/CleanerPro.CoreTests -c Release
+      - name: Testes da interface (ViewModel)
+        run: dotnet run --project tests/CleanerPro.UiTests -c Release
+      - name: Verificar valores do XAML
+        shell: pwsh
+        run: |
+          $ref = Get-ChildItem "$env:ProgramFiles\dotnet\packs\Microsoft.WindowsDesktop.App.Ref", "$env:USERPROFILE\.nuget\packages\microsoft.windowsdesktop.app.ref" -Directory -Filter "8.0.*" -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Name } | Select-Object -Last 1
+          if (-not $ref) { throw "Referência do WPF 8.0 não encontrada" }
+          dotnet run --project tools/XamlCheck -c Release -- "$($ref.FullName)\ref\net8.0" src/CleanerPro
+          if ($LASTEXITCODE -ne 0) { throw "XamlCheck encontrou problemas" }

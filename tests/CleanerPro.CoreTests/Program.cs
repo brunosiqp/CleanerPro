@@ -13,8 +13,15 @@ File.WriteAllText(Path.Combine(root, "sub", "deep", "b.tmp"), new string('x', 50
 var recent = Path.Combine(root, "recent.tmp"); File.WriteAllText(recent, "new");
 foreach (var f in new[] { Path.Combine(root, "a.tmp"), Path.Combine(root, "sub", "deep", "b.tmp") })
 { File.SetCreationTimeUtc(f, DateTime.UtcNow.AddDays(-3)); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-3)); }
-Directory.CreateSymbolicLink(Path.Combine(root, "link_to_precious"), outside);
-File.CreateSymbolicLink(Path.Combine(root, "filelink"), Path.Combine(outside, "keep.txt"));
+// Criar links simbólicos exige privilégio (admin ou Modo de Desenvolvedor). Sem ele, os testes de link são pulados.
+bool canLink = true;
+try
+{
+    Directory.CreateSymbolicLink(Path.Combine(root, "link_to_precious"), outside);
+    File.CreateSymbolicLink(Path.Combine(root, "filelink"), Path.Combine(outside, "keep.txt"));
+}
+catch (IOException) { canLink = false; Console.WriteLine("SKIP  symlink tests (sem privilégio para criar links simbólicos)"); }
+catch (UnauthorizedAccessException) { canLink = false; Console.WriteLine("SKIP  symlink tests (sem privilégio para criar links simbólicos)"); }
 
 var log = new AppLogger(Path.Combine(baseDir, "logs"));
 var target = new FolderTarget(root) { UseRecentFilter = true };
@@ -32,7 +39,8 @@ var run2 = target.Execute(new CleanupContext { Options = new CleanupOptions { Sk
 Check(!File.Exists(recent), "filter off: recent file deleted");
 Check(!Directory.Exists(Path.Combine(root, "sub")), "empty subfolders removed");
 Check(File.Exists(Path.Combine(outside, "keep.txt")), "symlink target NOT touched");
-Check(!Directory.Exists(Path.Combine(root, "link_to_precious")) && !File.Exists(Path.Combine(root, "link_to_precious")), "directory link itself removed");
+if (canLink)
+    Check(!Directory.Exists(Path.Combine(root, "link_to_precious")) && !File.Exists(Path.Combine(root, "link_to_precious")), "directory link itself removed");
 Console.WriteLine($"      freed={run.Bytes} files={run.Files} folders={run.Folders}");
 
 // Patterns, non recursive
@@ -104,6 +112,64 @@ Check(cats.Select(c => c.Id).Distinct().Count() == cats.Count, $"catalog ids uni
 Check(cats.All(c => c.Targets.Count > 0), "every category has targets");
 Check(cats.All(c => c.Id != "temp_profiles"), "old per-profile TEMP category removed (covered by AllUsers)");
 Check(new CleanupOptions().AllUsers, "AllUsers is on by default");
+
+// ── Vários discos ──
+// Quais unidades entram na lista
+Check(VolumeCatalog.Classify(DriveType.Fixed, true, false) == VolumeKind.Fixed, "fixed drive listed");
+Check(VolumeCatalog.Classify(DriveType.Fixed, true, true) == VolumeKind.System, "system drive flagged as system");
+Check(VolumeCatalog.Classify(DriveType.Removable, true, false) == VolumeKind.Removable, "removable listed as removable");
+Check(VolumeCatalog.Classify(DriveType.Network, true, false) is null, "network drive excluded");
+Check(VolumeCatalog.Classify(DriveType.CDRom, true, false) is null, "optical drive excluded");
+Check(VolumeCatalog.Classify(DriveType.Fixed, false, false) is null, "drive not ready excluded");
+
+// Filtro por disco nas opções
+var onlyD = new CleanupOptions { SelectedDrives = CleanupOptions.RootSet([@"D:\"]) };
+Check(onlyD.IncludesDrive(@"D:\") && onlyD.IncludesDrive("d:") && !onlyD.IncludesDrive(@"E:\"), "drive selection is case/slash tolerant");
+Check(new CleanupOptions().IncludesPath(@"Z:\any"), "no selection = no filter (legacy behavior)");
+if (OperatingSystem.IsWindows())
+{
+    Check(onlyD.IncludesPath(@"D:\Cache\x") && !onlyD.IncludesPath(@"C:\Cache\x"), "paths filtered by selected drive");
+    Check(onlyD.IncludesPath(@"\\srv\share\x"), "UNC paths follow the old rule");
+
+    // Pastas sensíveis de qualquer disco
+    foreach (var p in new[] { @"D:\Windows", @"E:\Program Files", @"E:\Program Files (x86)", @"D:\Users", @"D:\ProgramData",
+                              @"D:\System Volume Information", @"D:\Windows\System32", @"D:\Windows\WinSxS" })
+        Check(!SafetyGuard.IsAllowedRoot(p), $"protected on any drive: {p}");
+    Check(SafetyGuard.IsAllowedRoot(@"D:\Windows\Temp"), @"D:\Windows\Temp is allowed");
+    Check(SafetyGuard.IsAllowedRoot(@"D:\SteamLibrary\steamapps\shadercache"), "steam shader cache on D: allowed");
+    Check(!SafetyGuard.IsAllowedRoot(@"D:\"), "other drive root blocked");
+
+    // Só a pasta de cada disco marcado é limpa
+    var vol = Path.Combine(baseDir, "vol");
+    Directory.CreateDirectory(Path.Combine(vol, "cache"));
+    File.WriteAllText(Path.Combine(vol, "cache", "z.tmp"), "x");
+    var drive = VolumeCatalog.RootOf(vol)!;
+    var otherDrive = drive.StartsWith("C", StringComparison.OrdinalIgnoreCase) ? @"Z:\" : @"C:\";
+    var excluded = new CleanupOptions { SkipRecentFiles = false, SelectedDrives = CleanupOptions.RootSet([otherDrive]) };
+    var included = new CleanupOptions { SkipRecentFiles = false, SelectedDrives = CleanupOptions.RootSet([drive]) };
+    var folder = new FolderTarget(Path.Combine(vol, "cache"));
+    folder.Execute(new CleanupContext { Options = excluded, Log = log }, default);
+    Check(File.Exists(Path.Combine(vol, "cache", "z.tmp")), "unselected drive: folder left untouched");
+    folder.Execute(new CleanupContext { Options = included, Log = log }, default);
+    Check(!File.Exists(Path.Combine(vol, "cache", "z.tmp")), "selected drive: folder cleaned");
+}
+
+// Bibliotecas Steam
+var vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Games\\\\SteamLibrary\"\n\t}\n}";
+var libs = SteamLibraries.ParseLibraryPaths(vdf);
+Check(libs.Count == 2 && libs[1] == @"D:\Games\SteamLibrary", $"libraryfolders.vdf parsed ({string.Join(" | ", libs)})");
+var steamRoot = Path.Combine(baseDir, "steamdisk");
+Directory.CreateDirectory(Path.Combine(steamRoot, "SteamLibrary", "steamapps", "shadercache"));
+File.WriteAllText(Path.Combine(steamRoot, "SteamLibrary", "steamapps", "shadercache", "s.bin"), "x");
+var found = SteamLibraries.DiscoverCore([steamRoot]);
+Check(found.Count == 1 && found[0].EndsWith("SteamLibrary"), "steam library discovered on another disk");
+Check(!SteamLibraries.DiscoverCore([Path.Combine(baseDir, "nada")]).Any(), "no steamapps = no library");
+Check(cats.Any(c => c.Id == "steam_libraries"), "steam libraries category in catalog");
+
+// Relatórios antigos (sem lista de discos) continuam abrindo
+var oldJson = "{\"Date\":\"2026-11-30T10:00:00\",\"Mode\":\"Rápida\",\"BytesFreed\":123}";
+var oldReport = System.Text.Json.JsonSerializer.Deserialize<CleanupReport>(oldJson);
+Check(oldReport is { Disks.Count: 0, BytesFreed: 123 }, "old report without Disks still loads");
 
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");

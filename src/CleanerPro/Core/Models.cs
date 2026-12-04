@@ -95,6 +95,32 @@ public sealed class CleanupOptions
     public bool CreateRestorePoint { get; init; }
     /// <summary>Aplica as categorias por usuário a todas as contas locais, não só à atual.</summary>
     public bool AllUsers { get; init; } = true;
+
+    /// <summary>
+    /// Raízes dos discos incluídos (ex.: "C:\", "D:\"). Nulo = sem filtro por disco (comportamento anterior).
+    /// A interface sempre informa o conjunto, com todos os discos fixos marcados por padrão.
+    /// </summary>
+    public IReadOnlySet<string>? SelectedDrives { get; init; }
+
+    public bool IncludesDrive(string root) =>
+        SelectedDrives is null || SelectedDrives.Contains(NormalizeRoot(root));
+
+    /// <summary>Um caminho entra se ele estiver em um disco incluído. Caminhos sem letra (UNC) seguem a regra antiga.</summary>
+    public bool IncludesPath(string path)
+    {
+        if (SelectedDrives is null) return true;
+        var root = VolumeCatalog.RootOf(path);
+        return root is null || root.StartsWith(@"\\", StringComparison.Ordinal) || SelectedDrives.Contains(NormalizeRoot(root));
+    }
+
+    public static HashSet<string> RootSet(IEnumerable<string> roots) =>
+        new(roots.Select(NormalizeRoot), StringComparer.OrdinalIgnoreCase);
+
+    private static string NormalizeRoot(string root)
+    {
+        var r = root.Replace('/', '\\');
+        return r.EndsWith('\\') ? r : r + "\\";
+    }
 }
 
 public sealed class CleanupContext
@@ -129,4 +155,11 @@ public sealed class CleanupRunResult
     public bool Cancelled { get; set; }
     public List<CategoryResult> Categories { get; } = [];
     public List<string> Profiles { get; } = [];
+    public List<DiskResult> Disks { get; } = [];
+}
+
+/// <summary>Espaço livre de um disco antes e depois da limpeza (variação medida no próprio disco).</summary>
+public sealed record DiskResult(string Root, string Label, long Total, long FreeBefore, long FreeAfter)
+{
+    public long Delta => Math.Max(0, FreeAfter - FreeBefore);
 }

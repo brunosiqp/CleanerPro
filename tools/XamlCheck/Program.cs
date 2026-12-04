@@ -34,7 +34,7 @@ HashSet<string> Names(Type t)
 }
 
 int problems = 0, checkedCount = 0;
-foreach (var file in Directory.GetFiles(srcDir, "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")))
+foreach (var file in Directory.GetFiles(srcDir, "*.xaml", SearchOption.AllDirectories).Where(f => { var n = f.Replace('\\', '/'); return !n.Contains("/obj/") && !n.Contains("/bin/"); }))
 {
     var doc = XDocument.Load(file, LoadOptions.SetLineInfo);
     foreach (var el in doc.Descendants())
@@ -47,6 +47,8 @@ foreach (var file in Directory.GetFiles(srcDir, "*.xaml", SearchOption.AllDirect
         foreach (var (prop0, val, line) in pairs)
         {
             if (val.StartsWith("{")) continue;
+            // Falsos positivos conhecidos: o conversor aceita "Ctrl" (apelido de Control) e "Source" é caminho, não animação.
+            if (prop0 == "Modifiers" || prop0 == "Source") continue;
             var prop = prop0;
             if (!map.TryGetValue(prop, out var types))
             {
@@ -60,3 +62,4 @@ foreach (var file in Directory.GetFiles(srcDir, "*.xaml", SearchOption.AllDirect
     }
 }
 Console.WriteLine($"checked {checkedCount} values, problems {problems}");
+return problems == 0 ? 0 : 1;

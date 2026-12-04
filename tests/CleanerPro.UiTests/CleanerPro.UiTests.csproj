@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Testes leves da camada de interface: instanciam o MainViewModel com discos e contas fictícios
+    (sem abrir janela e sem tocar na máquina) e conferem totais, seleção de discos e confirmação.
+      Para rodar: dotnet run (na pasta tests/CleanerPro.UiTests), configuração Release
+    Só roda no Windows (usa o WPF).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/CleanerPro/CleanerPro.csproj" />
+  </ItemGroup>
+</Project>

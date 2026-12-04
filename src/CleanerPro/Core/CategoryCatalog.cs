@@ -267,6 +267,15 @@ public static class CategoryCatalog
         },
         new()
         {
+            Id = "steam_libraries", Name = "Steam: bibliotecas em todos os discos",
+            Description = "Shaders compilados e temporários das bibliotecas de jogos de cada disco. A Steam recria o cache; jogos, saves e downloads em andamento não são afetados.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new VolumeFolderTarget(SteamLibraries.FoldersFor)],
+            LockingProcesses = ["steam", "steamwebhelper"],
+            Detect = () => SteamLibraries.Discover().Count > 0
+        },
+        new()
+        {
             Id = "vscode", Name = "Visual Studio Code",
             Description = "Caches, logs e pacotes de extensões já instaladas. Configurações são preservadas.",
             Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
