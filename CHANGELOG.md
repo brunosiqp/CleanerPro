@@ -11,6 +11,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.2.0] - 2026-12-04
+
 ### Added
 - **Relatório anônimo:** botão "Anônimo" no Histórico e na tela de resultado gera uma cópia (TXT e JSON, em `RelatoriosAnonimizados`) sem nome do computador, dos usuários, dos discos e dos caminhos, para compartilhar.
 - **Modo demonstração** (`CleanerPro.exe --demo`): discos e contas fictícios e histórico de exemplo, usado nas capturas de tela. Não toca na máquina.
