@@ -160,7 +160,8 @@ Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP
 WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
 SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
 
-[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.1.3...HEAD
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.2.0...HEAD
+[5.2.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.2.0
 [5.1.3]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.1.3
 [5.1.2]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#512---2026-12-02
 [5.1.1]: https://github.com/brunosiqp/CleanerPro/blob/main/CHANGELOG.md#511---2026-12-02
