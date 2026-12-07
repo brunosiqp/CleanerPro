@@ -100,12 +100,18 @@ internal static class SweepRoots
 /// </summary>
 public sealed class VolumeFolderTarget(Func<DiskVolume, IEnumerable<string>> foldersOf) : ICleanupTarget
 {
+    /// <summary>Idade mínima fixa (ex.: só o que está parado há mais de 7 dias).</summary>
+    public TimeSpan? MinimumAge { get; init; }
+
+    /// <summary>Origem dos volumes; trocada apenas nos testes.</summary>
+    internal Func<CleanupOptions, IReadOnlyList<DiskVolume>> Volumes { get; init; } = VolumeCatalog.Selected;
+
     public SweepStats Execute(CleanupContext ctx, CancellationToken ct)
     {
         var stats = new SweepStats();
-        var settings = new SweepSettings(null, true, null);
+        var settings = new SweepSettings(null, true, MinimumAge is null ? null : DateTime.UtcNow - MinimumAge.Value);
         var roots = new List<string>();
-        foreach (var volume in VolumeCatalog.Selected(ctx.Options))
+        foreach (var volume in Volumes(ctx.Options))
         {
             try { roots.AddRange(foldersOf(volume)); }
             catch (Exception ex) { ctx.Log.Warning($"Falha ao listar pastas de {volume.Letter}: {ex.Message}"); }

@@ -191,6 +191,53 @@ Check((await UpdateChecker.CheckAsync(curV, default, fake))?.Tag == "v5.3.0" && 
 Check(await UpdateChecker.CheckAsync(curV, default, new FakeHttp(System.Net.HttpStatusCode.Forbidden, "{}")) is null, "update: API limit (403) -> no update, no crash");
 Check(await UpdateChecker.CheckAsync(curV, default, new FakeHttp(null, "")) is null, "update: no internet -> no update, no crash");
 
+// Sobras em qualquer disco (um "disco" simulado dentro da pasta de teste)
+var vroot = Path.Combine(baseDir, "disco") + Path.DirectorySeparatorChar;
+string Mk(string relative, int ageDays)
+{
+    var file = Path.Combine([vroot, .. relative.Split('/')]);
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    File.WriteAllText(file, "x");
+    File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-ageDays));
+    File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-ageDays));
+    return file;
+}
+var oldTemp = Mk("Temp/velho.tmp", 30); var newTemp = Mk("Temp/novo.tmp", 1);
+var oldSys = Mk("Windows.old/Windows/sistema.dll", 30); var oldDoc = Mk("Windows.old/Users/ana/Documents/tese.docx", 300);
+var chk = Mk("found.000/FILE0000.CHK", 30); var notChk = Mk("found.fotos/foto.jpg", 300);
+var otherTemp = Mk("Windows/Temp/a.tmp", 30); var sys32 = Mk("Windows/System32/kernel.dll", 300);
+var userTemp = Mk("Users/ana/AppData/Local/Temp/b.tmp", 30); var userDoc = Mk("Users/ana/Documents/c.docx", 300);
+var fakeVol = new DiskVolume(vroot, "Dados", 100, 50, VolumeKind.Fixed);
+SweepStats Sweep(Func<DiskVolume, IEnumerable<string>> f, int days, bool dry) =>
+    new VolumeFolderTarget(f) { MinimumAge = TimeSpan.FromDays(days), Volumes = _ => [fakeVol] }
+        .Execute(new CleanupContext { Options = new CleanupOptions(), Log = log, DryRun = dry }, default);
+
+Check(Sweep(DiskLeftovers.RootTemp, 7, true).Files == 1 && File.Exists(oldTemp), "disks: root Temp analysis finds only old files and deletes nothing");
+Sweep(DiskLeftovers.RootTemp, 7, false);
+Check(!File.Exists(oldTemp) && File.Exists(newTemp), "disks: root Temp removes old files, keeps recent ones");
+Sweep(DiskLeftovers.WindowsLeftovers, 10, false);
+Check(!File.Exists(oldSys) && !File.Exists(chk), "disks: Windows.old system files and chkdsk fragments removed");
+Check(File.Exists(oldDoc), "disks: documents inside Windows.old\\Users are never touched");
+Check(File.Exists(notChk), "disks: a user folder named found.* is not mistaken for chkdsk");
+Sweep(DiskLeftovers.OtherWindows, 7, false);
+Check(!File.Exists(otherTemp) && !File.Exists(userTemp), "disks: temp files of another Windows removed");
+Check(File.Exists(sys32) && File.Exists(userDoc), "disks: system files and documents of another Windows preserved");
+Check(!DiskLeftovers.OtherWindows(fakeVol with { Kind = VolumeKind.System }).Any(), "disks: the running Windows is never treated as 'another' one");
+if (canLink)
+{
+    Directory.CreateSymbolicLink(Path.Combine(vroot, "tmp"), outside);
+    Check(!DiskLeftovers.RootTemp(fakeVol).Any(p => p.EndsWith("tmp", StringComparison.Ordinal)), "disks: a link named tmp is not followed");
+}
+
+var fakeEnv = new Dictionary<string, string> { ["PIP_CACHE_DIR"] = Path.Combine(baseDir, "pip"), ["NUGET_HTTP_CACHE_PATH"] = Path.Combine(baseDir, "fotos"), ["npm_config_cache"] = "relativo" };
+var relocated = CategoryCatalog.RelocatedDevCaches(n => fakeEnv.GetValueOrDefault(n)).ToList();
+Check(relocated.Count == 3 && relocated.All(p => p.StartsWith(fakeEnv["PIP_CACHE_DIR"] + Path.DirectorySeparatorChar)), "disks: moved dev caches only use known subfolders and cache-named paths");
+
+var catalog = CategoryCatalog.Build();
+Check(new[] { "disk_temp", "other_windows", "windows_leftovers" }.All(id => catalog.Single(c => c.Id == id) is { Risk: RiskLevel.Advanced, Preset: PresetLevel.Manual }), "disks: new risky categories are never pre-selected");
+Check(new[] { "epic", "battlenet", "ea", "gog", "ubisoft" }.All(id => catalog.Any(c => c.Id == id)), "disks: game store categories in catalog");
+Check(catalog.Select(c => c.Id).Distinct().Count() == catalog.Count, $"disks: category ids are unique ({catalog.Count})");
+
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
 return fail;

@@ -27,13 +27,13 @@ moderna, **análise antes da limpeza** e um motor mais seguro e abrangente. Um �
 
 ## O que limpa
 
-32 categorias, agrupadas. Programas que não estão instalados ficam ocultos automaticamente.
+40 categorias, agrupadas. Programas que não estão instalados ficam ocultos automaticamente.
 
 | Grupo | Exemplos |
 |---|---|
 | **Sistema** | TEMP do usuário e do Windows, miniaturas, INetCache, shaders DirectX, relatórios de erro, despejos de memória, logs com mais de 7 dias, Lixeira, cache de DNS |
 | **Navegadores** | Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e Firefox, em todos os perfis, incluindo caches de shader |
-| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam (inclusive bibliotecas de jogos em outros discos), VS Code, Slack |
+| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam (inclusive bibliotecas de jogos em outros discos), Epic Games, Battle.net, EA app, Ubisoft Connect, GOG Galaxy, VS Code, Slack |
 | **GPU** | Caches de shader NVIDIA, AMD e Intel |
 | **Windows Update** | Download do Windows Update, Delivery Optimization, DISM `/StartComponentCleanup` e, como item avançado, `/ResetBase` |
 | **Desenvolvimento** | Caches de NuGet, npm, pip e Yarn |
@@ -75,7 +75,13 @@ Os fixos vêm marcados; a mesma análise e a mesma limpeza valem para todos os m
 - **Bibliotecas Steam** em qualquer disco: só shaders compilados e temporários (`steamapps\shadercache` e `steamapps\temp`).
 - Contas cujo perfil fica em outro disco entram quando esse disco está marcado.
 - O **SafetyGuard** protege `Windows`, `Program Files`, `Users`, `ProgramData` e `System Volume Information` em qualquer disco.
+- **Pastas `Temp` e `tmp` na raiz** de cada disco, só o que está parado há mais de 7 dias (avançado).
+- **Sobras do Windows:** `Windows.old` (os documentos em `Windows.old\Users` são preservados), `$WINDOWS.~BT` e fragmentos do CHKDSK (avançado).
+- **Outro Windows em outro disco** (disco antigo ou dual boot): temporários, downloads de atualização e despejos (avançado).
+- **Caches movidos** de npm, pip, Yarn e NuGet por variável de ambiente.
 - O relatório mostra o espaço livre de cada disco antes e depois.
+
+Fora do que está listado, o app não apaga arquivos de um disco de dados: não há busca genérica por "lixo".
 
 ## Atalhos e paleta de comandos
 
@@ -124,7 +130,7 @@ Para gerar o `.exe` único e autocontido (mesmo comando da release):
 publicar.bat
 ```
 
-Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (73) rodam em qualquer sistema:
+Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (86) rodam em qualquer sistema:
 
 ```bat
 dotnet run --project tests/CleanerPro.CoreTests -c Release
@@ -158,7 +164,7 @@ Desenvolvido por **Bruno Siqueira** · [GitHub](https://github.com/brunosiqp) ·
 ## English summary
 
 **CleanerPro** is a professional disk cleaner for Windows 10/11 built with C# / .NET 8 / WPF. It *analyzes before it
-deletes*, shows how much each of its 32 categories can free (system temp, browser caches, apps, GPU shader caches,
+deletes*, shows how much each of its 40 categories can free (system temp, browser caches, apps, GPU shader caches,
 Windows Update, dev caches), and never follows junctions or touches personal folders, browser passwords, history or
 files in use. An "All users" option cleans every local account. Features a command palette (`Ctrl+K`), keyboard
 shortcuts, and a single self-contained `.exe`.

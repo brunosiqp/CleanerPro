@@ -53,6 +53,48 @@ public static class CategoryCatalog
         return result;
     }
 
+    private static bool AnyVolume(Func<DiskVolume, IEnumerable<string>> foldersOf) =>
+        VolumeCatalog.Detect().Any(v => foldersOf(v).Any());
+
+    /// <summary>Cache de uma loja de jogos: pastas por conta e/ou do computador.</summary>
+    private static CleanupCategory Launcher(string id, string name, string process, params string[] folders) => new()
+    {
+        Id = id,
+        Name = name,
+        Description = "Cache e páginas da loja de jogos. Jogos e saves não são afetados; a loja pode pedir login de novo.",
+        Glyph = "\uE7FC",
+        Group = CategoryGroup.Applications,
+        Preset = PresetLevel.Complete,
+        Targets = [new FolderTarget(folders)],
+        LockingProcesses = [process],
+        Detect = () => AnyDir(folders)
+    };
+
+    /// <summary>
+    /// Caches de pacotes movidos para outro disco por variável de ambiente. Só entram as subpastas que a própria
+    /// ferramenta cria (ou uma pasta chamada "cache"), nunca a pasta que a variável aponta sem conferir.
+    /// </summary>
+    internal static IEnumerable<string> RelocatedDevCaches(Func<string, string?> variable)
+    {
+        (string Variable, string[] Subfolders)[] tools =
+        [
+            ("npm_config_cache", ["_cacache"]),
+            ("PIP_CACHE_DIR", ["http", "http-v2", "wheels"]),
+            ("YARN_CACHE_FOLDER", ["v6"])
+        ];
+        foreach (var (name, subfolders) in tools)
+        {
+            var root = variable(name);
+            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) continue;
+            foreach (var sub in subfolders) yield return Path.Combine(root, sub);
+        }
+
+        var nuget = variable("NUGET_HTTP_CACHE_PATH");
+        if (!string.IsNullOrWhiteSpace(nuget) && Path.IsPathFullyQualified(nuget) &&
+            Path.GetFileName(nuget.TrimEnd('\\', '/')).Contains("cache", StringComparison.OrdinalIgnoreCase))
+            yield return nuget;
+    }
+
     private static CleanupCategory Chromium(string id, string name, string userData, string process, bool rootIsProfile = false) => new()
     {
         Id = id,
@@ -161,7 +203,35 @@ public static class CategoryCatalog
             Note = "Remove os arquivos usados para diagnosticar telas azuis."
         },
 
+        new()
+        {
+            Id = "disk_temp", Name = "Pastas Temp na raiz dos discos",
+            Description = "Conteúdo de X:\\Temp e X:\\tmp parado há mais de 7 dias, em todos os discos marcados.",
+            Glyph = "\uE8B7", Group = CategoryGroup.System, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            Targets = [new VolumeFolderTarget(DiskLeftovers.RootTemp) { MinimumAge = TimeSpan.FromDays(7) }],
+            Note = "Confira antes: algumas pessoas guardam arquivos próprios em pastas chamadas Temp.",
+            Detect = () => AnyVolume(DiskLeftovers.RootTemp)
+        },
+        new()
+        {
+            Id = "other_windows", Name = "Outro Windows em outro disco",
+            Description = "Temporários, downloads do Windows Update e despejos de uma instalação antiga ou dual boot.",
+            Glyph = "\uE8B7", Group = CategoryGroup.System, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            Targets = [new VolumeFolderTarget(DiskLeftovers.OtherWindows) { MinimumAge = TimeSpan.FromDays(7) }],
+            Note = "Se você ainda usa esse outro Windows (dual boot), feche-o por completo antes (sem hibernar).",
+            Detect = () => AnyVolume(DiskLeftovers.OtherWindows)
+        },
+
         // ──────────────────── WINDOWS UPDATE ────────────────────
+        new()
+        {
+            Id = "windows_leftovers", Name = "Sobras de instalações do Windows",
+            Description = "Sistema antigo em Windows.old, arquivos de instalação ($WINDOWS.~BT) e fragmentos do CHKDSK, com mais de 10 dias. Documentos em Windows.old\\Users são preservados.",
+            Glyph = "\uE74D", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            Targets = [new VolumeFolderTarget(DiskLeftovers.WindowsLeftovers) { MinimumAge = TimeSpan.FromDays(10) }],
+            Note = "Depois disso não dá para voltar à versão anterior do Windows.",
+            Detect = () => AnyVolume(DiskLeftovers.WindowsLeftovers)
+        },
         new()
         {
             Id = "wu_download", Name = "Downloads do Windows Update",
@@ -274,6 +344,25 @@ public static class CategoryCatalog
             LockingProcesses = ["steam", "steamwebhelper"],
             Detect = () => SteamLibraries.Discover().Count > 0
         },
+        Launcher("epic", "Epic Games Launcher", "EpicGamesLauncher",
+            @"%LOCALAPPDATA%\EpicGamesLauncher\Saved\webcache", @"%LOCALAPPDATA%\EpicGamesLauncher\Saved\webcache_4147",
+            @"%LOCALAPPDATA%\EpicGamesLauncher\Saved\webcache_4430", @"%LOCALAPPDATA%\EpicGamesLauncher\Saved\Logs"),
+        Launcher("battlenet", "Battle.net", "Battle.net",
+            @"%LOCALAPPDATA%\Battle.net\Cache", @"%ProgramData%\Blizzard Entertainment\Battle.net\Cache"),
+        Launcher("ea", "EA app", "EADesktop",
+            @"%LOCALAPPDATA%\Electronic Arts\EA Desktop\CEF\BrowserCache\EADesktop\Cache",
+            @"%LOCALAPPDATA%\Electronic Arts\EA Desktop\CEF\BrowserCache\EADesktop\Code Cache",
+            @"%LOCALAPPDATA%\Electronic Arts\EA Desktop\CEF\BrowserCache\EADesktop\GPUCache"),
+        Launcher("gog", "GOG Galaxy", "GalaxyClient", @"%ProgramData%\GOG.com\Galaxy\webcache"),
+        new()
+        {
+            Id = "ubisoft", Name = "Ubisoft Connect",
+            Description = "Cache da loja em qualquer disco onde ela esteja instalada. Jogos e saves não são afetados.",
+            Glyph = "\uE7FC", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets = [new VolumeFolderTarget(DiskLeftovers.UbisoftCaches)],
+            LockingProcesses = ["UbisoftConnect", "upc"],
+            Detect = () => AnyVolume(DiskLeftovers.UbisoftCaches)
+        },
         new()
         {
             Id = "vscode", Name = "Visual Studio Code",
@@ -336,9 +425,11 @@ public static class CategoryCatalog
             [
                 new FolderTarget(
                     @"%LOCALAPPDATA%\NuGet\v3-cache", @"%LOCALAPPDATA%\NuGet\plugins-cache",
-                    @"%LOCALAPPDATA%\npm-cache\_cacache", @"%LOCALAPPDATA%\pip\cache", @"%LOCALAPPDATA%\Yarn\Cache")
+                    @"%LOCALAPPDATA%\npm-cache\_cacache", @"%LOCALAPPDATA%\pip\cache", @"%LOCALAPPDATA%\Yarn\Cache"),
+                new FolderTarget(() => RelocatedDevCaches(Environment.GetEnvironmentVariable))
             ],
             Detect = () => AnyDir(@"%LOCALAPPDATA%\NuGet\v3-cache", @"%LOCALAPPDATA%\npm-cache", @"%LOCALAPPDATA%\pip\cache", @"%LOCALAPPDATA%\Yarn\Cache")
+                || RelocatedDevCaches(Environment.GetEnvironmentVariable).Any(Directory.Exists)
         }
     ];
 }

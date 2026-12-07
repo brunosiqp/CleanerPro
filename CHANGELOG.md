@@ -11,6 +11,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.4.0] - 2026-12-07
+
+### Added
+- **Mais limpeza em todos os discos:** pastas `Temp`/`tmp` na raiz, sobras de instalações do Windows (`Windows.old` sem a pasta `Users`, `$WINDOWS.~BT`, fragmentos do CHKDSK) e temporários de outro Windows instalado em outro disco. Os três são avançados e nunca vêm marcados.
+- Caches das lojas Epic Games, Battle.net, EA app, Ubisoft Connect (em qualquer disco) e GOG Galaxy.
+- Caches de npm, pip, Yarn e NuGet movidos de lugar por variável de ambiente.
+
 ## [5.3.0] - 2026-12-04
 
 ### Added
@@ -169,7 +176,8 @@ Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP
 WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
 SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
 
-[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.3.0...HEAD
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.4.0...HEAD
+[5.4.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.4.0
 [5.3.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.3.0
 [5.2.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.2.0
 [5.1.3]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.1.3
