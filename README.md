@@ -27,13 +27,13 @@ moderna, **análise antes da limpeza** e um motor mais seguro e abrangente. Um �
 
 ## O que limpa
 
-40 categorias, agrupadas. Programas que não estão instalados ficam ocultos automaticamente.
+48 categorias, agrupadas. Programas que não estão instalados ficam ocultos automaticamente.
 
 | Grupo | Exemplos |
 |---|---|
-| **Sistema** | TEMP do usuário e do Windows, miniaturas, INetCache, shaders DirectX, relatórios de erro, despejos de memória, logs com mais de 7 dias, Lixeira, cache de DNS |
+| **Sistema** | TEMP do usuário e do Windows, miniaturas, INetCache, shaders DirectX, relatórios de erro, despejos de memória, logs com mais de 7 dias, logs do IIS com mais de 14 dias, Lixeira, cache de DNS |
 | **Navegadores** | Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e Firefox, em todos os perfis, incluindo caches de shader |
-| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam (inclusive bibliotecas de jogos em outros discos), Epic Games, Battle.net, EA app, Ubisoft Connect, GOG Galaxy, VS Code, Slack |
+| **Aplicativos** | Discord, Teams (clássico e novo), Spotify, Steam (inclusive bibliotecas de jogos em outros discos), Epic Games, Battle.net, EA app, Ubisoft Connect, GOG Galaxy, Riot, Roblox, Minecraft, Zoom, VS Code, Cursor, Postman, Slack, cache de mídia Adobe (avançado) |
 | **GPU** | Caches de shader NVIDIA, AMD e Intel |
 | **Windows Update** | Download do Windows Update, Delivery Optimization, DISM `/StartComponentCleanup` e, como item avançado, `/ResetBase` |
 | **Desenvolvimento** | Caches de NuGet, npm, pip e Yarn |
@@ -47,6 +47,8 @@ logs, despejos, aplicativos e GPU) e *Personalizada*. Itens **Avançados** nunca
 - **Nunca segue links/junções:** remove só o link, nunca o destino.
 - **SafetyGuard:** bloqueia a raiz do disco, Windows, Program Files, perfis, Documentos, Desktop, Downloads, Imagens etc.,
   e qualquer pasta que contenha uma delas.
+- **Logs do IIS e do HTTP.sys:** só a categoria *Logs do IIS* (modo Completa) os apaga, e apenas arquivos de log com mais de 14 dias.
+  Nenhuma outra categoria os toca. Se a sua política de auditoria exige mais tempo, desmarque o item.
 - **Preserva dados pessoais:** senhas, histórico, cookies e favoritos dos navegadores não são tocados.
 - **Arquivos em uso** são preservados e contados à parte.
 - **Filtro de 24 h:** temporários recentes (por exemplo, de uma instalação em andamento) são mantidos.
@@ -130,7 +132,7 @@ Para gerar o `.exe` único e autocontido (mesmo comando da release):
 publicar.bat
 ```
 
-Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (86) rodam em qualquer sistema:
+Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (100) rodam em qualquer sistema:
 
 ```bat
 dotnet run --project tests/CleanerPro.CoreTests -c Release
@@ -164,7 +166,7 @@ Desenvolvido por **Bruno Siqueira** · [GitHub](https://github.com/brunosiqp) ·
 ## English summary
 
 **CleanerPro** is a professional disk cleaner for Windows 10/11 built with C# / .NET 8 / WPF. It *analyzes before it
-deletes*, shows how much each of its 40 categories can free (system temp, browser caches, apps, GPU shader caches,
+deletes*, shows how much each of its 48 categories can free (system temp, browser caches, apps, GPU shader caches,
 Windows Update, dev caches), and never follows junctions or touches personal folders, browser passwords, history or
 files in use. An "All users" option cleans every local account. Features a command palette (`Ctrl+K`), keyboard
 shortcuts, and a single self-contained `.exe`.

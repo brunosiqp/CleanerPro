@@ -238,6 +238,60 @@ Check(new[] { "disk_temp", "other_windows", "windows_leftovers" }.All(id => cata
 Check(new[] { "epic", "battlenet", "ea", "gog", "ubisoft" }.All(id => catalog.Any(c => c.Id == id)), "disks: game store categories in catalog");
 Check(catalog.Select(c => c.Id).Distinct().Count() == catalog.Count, $"disks: category ids are unique ({catalog.Count})");
 
+// Logs do IIS nunca são apagados, mesmo dentro de uma pasta que o app limpa
+var iisRoot = Path.Combine(baseDir, "iis");
+string Old(params string[] parts)
+{
+    var file = Path.Combine([iisRoot, .. parts]);
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    File.WriteAllText(file, "x");
+    File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-90));
+    File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-90));
+    return file;
+}
+string[] iisFiles =
+[
+    Old("inetpub", "logs", "LogFiles", "W3SVC1", "u_ex260901.log"), Old("W3SVC2", "qualquer.txt"),
+    Old("HTTPERR", "httperr1.log"), Old("FailedReqLogFiles", "fr000001.xml"), Old("solto", "u_ex26090114_x.log")
+];
+var junk = Old("solto", "lixo.tmp");
+new FolderTarget(iisRoot).Execute(new CleanupContext { Options = new CleanupOptions { AllUsers = false }, Log = log }, default);
+Check(iisFiles.All(File.Exists), "iis: IIS and HTTP.sys logs are preserved");
+Check(!File.Exists(junk), "iis: other files beside them are still cleaned");
+new FolderTarget(Path.Combine(iisRoot, "inetpub", "logs")).Execute(new CleanupContext { Options = new CleanupOptions { AllUsers = false }, Log = log }, default);
+Check(File.Exists(iisFiles[0]), "iis: pointing a target straight at the IIS folder deletes nothing");
+
+// Categoria "Logs do IIS": apaga só logs com mais de 14 dias
+var siteDir = Path.Combine(iisRoot, "inetpub", "logs", "LogFiles", "W3SVC9");
+var old15 = Old("inetpub", "logs", "LogFiles", "W3SVC9", "u_ex260101.log");
+var young = Old("inetpub", "logs", "LogFiles", "W3SVC9", "u_ex260102.log");
+File.SetCreationTimeUtc(young, DateTime.UtcNow.AddDays(-13)); File.SetLastWriteTimeUtc(young, DateTime.UtcNow.AddDays(-13));
+var stranger = Old("inetpub", "logs", "LogFiles", "W3SVC9", "anotacoes.txt");
+var iisTarget = new IisLogTarget { Folders = _ => [Path.Combine(iisRoot, "inetpub", "logs", "LogFiles")] };
+var iisScan = iisTarget.Execute(new CleanupContext { Options = new CleanupOptions(), Log = log, DryRun = true }, default);
+Check(iisScan.Files == 2 && File.Exists(old15), $"iis: analysis counts only old logs and deletes nothing ({iisScan.Files})");
+iisTarget.Execute(new CleanupContext { Options = new CleanupOptions(), Log = log }, default);
+Check(!File.Exists(old15) && File.Exists(young), "iis: logs older than 14 days removed, newer kept");
+Check(File.Exists(stranger) && Directory.Exists(siteDir), "iis: other files and site folders are kept");
+var configured = IisLogs.ConfiguredDirectories("<configuration><system.applicationHost><sites><siteDefaults><logFile directory=\"" +
+    Path.Combine(baseDir, "meuslogs") + "\"/></siteDefaults><site><logFile directory=\"\\\\servidor\\logs\"/></site></sites></system.applicationHost></configuration>");
+Check(configured.Count == 1 && configured[0].EndsWith("meuslogs"), "iis: custom log folder read from config, network shares ignored");
+Check(IisLogs.ConfiguredDirectories("nada").Count == 0, "iis: bad config is harmless");
+Check(CategoryCatalog.Build().Single(c => c.Id == "iis_logs") is { Preset: PresetLevel.Complete, Risk: RiskLevel.Moderate }, "iis: category runs in Complete mode, not in Quick");
+
+// Programa Steam: só cache e logs, e só onde existe steam.exe
+var steamDir = Path.Combine(baseDir, "SteamClient");
+foreach (var d in new[] { @"appcache/httpcache", "logs", "dumps", "depotcache", "userdata", "config" })
+    Directory.CreateDirectory(Path.Combine(steamDir, d));
+Check(!DiskLeftovers.SteamClientFolders(steamDir).Any(), "apps: folder without steam.exe is ignored");
+File.WriteAllText(Path.Combine(steamDir, "steam.exe"), "x");
+var steamFolders = DiskLeftovers.SteamClientFolders(steamDir).Select(Path.GetFileName).ToList();
+Check(steamFolders.Count == 3 && !steamFolders.Any(n => n is "depotcache" or "userdata" or "config"), "apps: Steam keeps games, saves, config and manifests");
+var apps = CategoryCatalog.Build();
+Check(new[] { "riot", "roblox", "minecraft", "zoom", "cursor", "postman", "adobe_media" }.All(id => apps.Any(c => c.Id == id)), "apps: new app categories in catalog");
+Check(apps.Single(c => c.Id == "adobe_media") is { Risk: RiskLevel.Advanced, Preset: PresetLevel.Manual }, "apps: Adobe media cache is never pre-selected");
+Check(apps.Select(c => c.Id).Distinct().Count() == apps.Count, $"apps: category ids are unique ({apps.Count})");
+
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
 return fail;

@@ -3,7 +3,11 @@ using System.Security;
 
 namespace CleanerPro.Core;
 
-public sealed record SweepSettings(string[]? Patterns, bool Recursive, DateTime? CutoffUtc);
+public sealed record SweepSettings(string[]? Patterns, bool Recursive, DateTime? CutoffUtc)
+{
+    /// <summary>Só arquivos de log do IIS; nenhuma pasta é removida. Fora deste modo eles são intocáveis.</summary>
+    public bool OnlyIisLogs { get; init; }
+}
 
 /// <summary>
 /// Percorre uma pasta removendo (ou apenas medindo, em modo análise) o seu conteúdo.
@@ -22,7 +26,10 @@ internal static class FileSweeper
     };
 
     public static void Sweep(string root, SweepSettings settings, CleanupContext ctx, SweepStats stats, CancellationToken ct)
-        => SweepDirectory(new DirectoryInfo(root), settings, ctx, stats, ct);
+    {
+        if (!settings.OnlyIisLogs && IisLogs.IsInsideIisFolder(root)) return;
+        SweepDirectory(new DirectoryInfo(root), settings, ctx, stats, ct);
+    }
 
     private static void SweepDirectory(DirectoryInfo dir, SweepSettings s, CleanupContext ctx, SweepStats stats, CancellationToken ct)
     {
@@ -44,9 +51,12 @@ internal static class FileSweeper
             if (entry is DirectoryInfo sub)
             {
                 if (!s.Recursive) continue;
+                if (!s.OnlyIisLogs && IisLogs.IsProtectedFolderName(sub.Name)) continue;
 
                 if (PathUtil.IsReparsePoint(sub))
                 {
+                    if (s.OnlyIisLogs) continue;
+
                     // Junção/link: remove só o link (nunca percorre o destino).
                     if (!ctx.DryRun && s.Patterns is null && !IsRecent(sub, s.CutoffUtc))
                         TryDeleteDirectory(sub, stats);
@@ -55,7 +65,7 @@ internal static class FileSweeper
 
                 SweepDirectory(sub, s, ctx, stats, ct);
 
-                if (!ctx.DryRun && s.Patterns is null && !IsRecent(sub, s.CutoffUtc))
+                if (!ctx.DryRun && !s.OnlyIisLogs && s.Patterns is null && !IsRecent(sub, s.CutoffUtc))
                     TryDeleteDirectory(sub, stats);
             }
             else if (entry is FileInfo file)
@@ -68,6 +78,9 @@ internal static class FileSweeper
 
     internal static void ProcessFile(FileInfo file, SweepSettings s, CleanupContext ctx, SweepStats stats)
     {
+        // Categoria do IIS: só logs. Demais categorias: nunca logs do IIS.
+        if (IisLogs.IsProtectedFile(file.Name) != s.OnlyIisLogs) return;
+
         if (IsRecent(file, s.CutoffUtc))
         {
             stats.SkippedRecent++;

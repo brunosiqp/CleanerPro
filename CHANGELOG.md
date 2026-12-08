@@ -11,6 +11,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.5.0] - 2026-12-08
+
+### Added
+- Caches e logs de Riot (Riot Client, League of Legends, VALORANT), Roblox, Minecraft, Zoom, Cursor e Postman; cache de mídia Adobe (avançado, nunca vem marcado).
+- Steam: logs, despejos e cache de páginas do programa em qualquer disco. Discord PTB e Canary.
+- **Logs do IIS com mais de 14 dias** (sites, FTP, HTTPERR e rastreamento de falhas), nos locais padrão e nos configurados no IIS. Entra no modo Completa; apaga só arquivos de log e mantém as pastas. As demais categorias nunca tocam nesses logs.
+
 ## [5.4.0] - 2026-12-07
 
 ### Added
@@ -176,7 +183,8 @@ Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP
 WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
 SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
 
-[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.4.0...HEAD
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.5.0...HEAD
+[5.5.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.5.0
 [5.4.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.4.0
 [5.3.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.3.0
 [5.2.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.2.0

@@ -95,6 +95,20 @@ public static class CategoryCatalog
             yield return nuget;
     }
 
+    /// <summary>Cache ou logs de um aplicativo: o que some é recriado por ele.</summary>
+    private static CleanupCategory AppCache(string id, string name, string description, string process, params string[] folders) => new()
+    {
+        Id = id,
+        Name = name,
+        Description = description,
+        Glyph = "",
+        Group = CategoryGroup.Applications,
+        Preset = PresetLevel.Complete,
+        Targets = [new FolderTarget(folders)],
+        LockingProcesses = [process],
+        Detect = () => AnyDir(folders)
+    };
+
     private static CleanupCategory Chromium(string id, string name, string userData, string process, bool rootIsProfile = false) => new()
     {
         Id = id,
@@ -222,6 +236,16 @@ public static class CategoryCatalog
             Detect = () => AnyVolume(DiskLeftovers.OtherWindows)
         },
 
+        new()
+        {
+            Id = "iis_logs", Name = "Logs do IIS",
+            Description = "Logs de sites, FTP, HTTPERR e rastreamento de falhas com mais de 14 dias, nos locais padrão e nos configurados no IIS.",
+            Glyph = "", Group = CategoryGroup.System, Risk = RiskLevel.Moderate, Preset = PresetLevel.Complete,
+            Targets = [new IisLogTarget()],
+            Note = "Se a empresa precisa guardar logs por mais tempo (auditoria), desmarque este item.",
+            Detect = () => IisLogs.SystemFolders().Any() || AnyVolume(IisLogs.DefaultFolders)
+        },
+
         // ──────────────────── WINDOWS UPDATE ────────────────────
         new()
         {
@@ -296,9 +320,13 @@ public static class CategoryCatalog
             Id = "discord", Name = "Discord",
             Description = "Cache de imagens, vídeos e código do Discord.",
             Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
-            Targets = [new FolderTarget(Subs(@"%APPDATA%\discord", "Cache", "Code Cache", "GPUCache", "DawnCache"))],
-            LockingProcesses = ["Discord"],
-            Detect = () => AnyDir(@"%APPDATA%\discord")
+            Targets =
+            [
+                .. new[] { "discord", "discordptb", "discordcanary" }.Select(app => new FolderTarget(
+                    Subs(@"%APPDATA%\" + app, "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache")))
+            ],
+            LockingProcesses = ["Discord", "DiscordPTB", "DiscordCanary"],
+            Detect = () => AnyDir(@"%APPDATA%\discord", @"%APPDATA%\discordptb", @"%APPDATA%\discordcanary")
         },
         new()
         {
@@ -329,9 +357,9 @@ public static class CategoryCatalog
         new()
         {
             Id = "steam", Name = "Steam",
-            Description = "Cache do navegador interno da Steam. Jogos e saves não são afetados.",
+            Description = "Cache do navegador interno, logs e despejos da Steam. Jogos, saves e login não são afetados.",
             Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
-            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Steam\htmlcache")],
+            Targets = [new FolderTarget(@"%LOCALAPPDATA%\Steam\htmlcache"), new VolumeFolderTarget(DiskLeftovers.SteamClient)],
             LockingProcesses = ["steam", "steamwebhelper"],
             Detect = () => AnyDir(@"%LOCALAPPDATA%\Steam")
         },
@@ -362,6 +390,41 @@ public static class CategoryCatalog
             Targets = [new VolumeFolderTarget(DiskLeftovers.UbisoftCaches)],
             LockingProcesses = ["UbisoftConnect", "upc"],
             Detect = () => AnyVolume(DiskLeftovers.UbisoftCaches)
+        },
+        new()
+        {
+            Id = "riot", Name = "Riot Client e jogos da Riot",
+            Description = "Logs do Riot Client, League of Legends e VALORANT. Login e configurações ficam em outras pastas.",
+            Glyph = "", Group = CategoryGroup.Applications, Preset = PresetLevel.Complete,
+            Targets =
+            [
+                new FolderTarget(@"%LOCALAPPDATA%\Riot Games\Riot Client\Logs", @"%LOCALAPPDATA%\VALORANT\Saved\Logs"),
+                new VolumeFolderTarget(DiskLeftovers.RiotGameLogs)
+            ],
+            LockingProcesses = ["RiotClientServices"],
+            Detect = () => AnyDir(@"%LOCALAPPDATA%\Riot Games\Riot Client\Logs", @"%LOCALAPPDATA%\VALORANT\Saved\Logs")
+                || AnyVolume(DiskLeftovers.RiotGameLogs)
+        },
+        AppCache("roblox", "Roblox", "Logs do Roblox. Jogos, conta e configurações não são afetados.", "RobloxPlayerBeta",
+            @"%LOCALAPPDATA%\Roblox\logs"),
+        AppCache("minecraft", "Minecraft", "Logs, relatórios de falha e cache do lançador. Mundos, mods e configurações não são afetados.", "MinecraftLauncher",
+            @"%APPDATA%\.minecraft\logs", @"%APPDATA%\.minecraft\crash-reports", @"%APPDATA%\.minecraft\webcache2"),
+        AppCache("zoom", "Zoom", "Logs do Zoom. Gravações e configurações não são afetadas.", "Zoom",
+            @"%APPDATA%\Zoom\logs"),
+        AppCache("cursor", "Cursor", "Caches e logs do editor. Configurações e extensões são preservadas.", "Cursor",
+            @"%APPDATA%\Cursor\Cache", @"%APPDATA%\Cursor\CachedData", @"%APPDATA%\Cursor\Code Cache",
+            @"%APPDATA%\Cursor\GPUCache", @"%APPDATA%\Cursor\CachedExtensionVSIXs", @"%APPDATA%\Cursor\logs"),
+        AppCache("postman", "Postman", "Caches e logs. Coleções, ambientes e login não são afetados.", "Postman",
+            @"%APPDATA%\Postman\Cache", @"%APPDATA%\Postman\Code Cache", @"%APPDATA%\Postman\GPUCache", @"%APPDATA%\Postman\logs"),
+        new()
+        {
+            Id = "adobe_media", Name = "Cache de mídia Adobe",
+            Description = "Arquivos de pré-visualização do Premiere e After Effects. Projetos e mídias originais não são afetados.",
+            Glyph = "", Group = CategoryGroup.Applications, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
+            Targets = [new FolderTarget(@"%APPDATA%\Adobe\Common\Media Cache Files", @"%APPDATA%\Adobe\Common\Media Cache", @"%APPDATA%\Adobe\Common\Peak Files")],
+            LockingProcesses = ["Adobe Premiere Pro", "AfterFX"],
+            Note = "Ao reabrir um projeto, o programa recria os arquivos e pode demorar.",
+            Detect = () => AnyDir(@"%APPDATA%\Adobe\Common\Media Cache Files", @"%APPDATA%\Adobe\Common\Media Cache")
         },
         new()
         {

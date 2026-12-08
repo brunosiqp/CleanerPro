@@ -60,6 +60,24 @@ public static class DiskLeftovers
         @"Ubisoft Game Launcher\cache",
         @"Games\Ubisoft Game Launcher\cache");
 
+    /// <summary>
+    /// Cache de páginas, logs e despejos do programa Steam. Só vale para uma pasta que tenha o steam.exe;
+    /// jogos, saves, configurações e o cache de manifestos (usado nas atualizações) ficam de fora.
+    /// </summary>
+    internal static IEnumerable<string> SteamClientFolders(string installDir) =>
+        File.Exists(Path.Combine(installDir, "steam.exe"))
+            ? Real(installDir, @"appcache\httpcache", "logs", "dumps")
+            : [];
+
+    public static IEnumerable<string> SteamClient(DiskVolume v) => SteamLibraries.Discover()
+        .Where(dir => string.Equals(VolumeCatalog.RootOf(dir), v.Root, StringComparison.OrdinalIgnoreCase))
+        .SelectMany(SteamClientFolders);
+
+    /// <summary>Logs dos jogos da Riot instalados em qualquer disco.</summary>
+    public static IEnumerable<string> RiotGameLogs(DiskVolume v) => Real(v.Root,
+        @"Riot Games\League of Legends\Logs",
+        @"Games\Riot Games\League of Legends\Logs");
+
     /// <summary>Pastas que existem e em que nenhum trecho abaixo da raiz é um link.</summary>
     private static IEnumerable<string> Real(string root, params string[] relative)
     {
