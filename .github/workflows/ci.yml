@@ -1,10 +1,18 @@
 name: CI
 
+# Compila, testa, gera o instalador e o executável portátil, testa a instalação e guarda os arquivos
+# como artefato do workflow. O CI nunca publica release e nunca faz commit: a release é criada pelo
+# autor, com `gh release create`, a partir do artefato da execução da tag (passo a passo em docs/PUBLICAR.md).
+
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-test:
@@ -14,6 +22,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+
+      - name: Conferir a versão do projeto (e a tag, quando houver)
+        id: version
+        shell: pwsh
+        run: |
+          $ver = ([xml](Get-Content src/CleanerPro/CleanerPro.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { throw "<Version> inválida no CleanerPro.csproj: '$ver'" }
+          $manifest = ([xml](Get-Content src/CleanerPro/app.manifest)).assembly.assemblyIdentity.version
+          if ($manifest -ne "$ver.0") { throw "O app.manifest está na versão $manifest; o CleanerPro.csproj, na $ver." }
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            $tag = "${{ github.ref_name }}".TrimStart('v')
+            if ($tag -ne $ver) { throw "A tag v$tag não bate com <Version>$ver</Version> no CleanerPro.csproj. O app avisaria 'versão nova' para sempre. Atualize o .csproj e o app.manifest e crie a tag de novo." }
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
       - name: Build
         run: dotnet build CleanerPro.sln -c Release
       - name: Testes do motor
@@ -28,3 +51,42 @@ jobs:
           if (-not $ref) { throw "Referência do WPF 8.0 não encontrada" }
           dotnet run --project tools/XamlCheck -c Release -- "$($ref.FullName)\ref\net8.0" src/CleanerPro
           if ($LASTEXITCODE -ne 0) { throw "XamlCheck encontrou problemas" }
+
+      - name: Publicar .exe único (mesmo comando do publicar.bat)
+        run: >
+          dotnet publish src/CleanerPro/CleanerPro.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -o publish
+
+      # Assina só nas tags, e só se os segredos existirem (docs/ASSINATURA.md).
+      - name: Instalador, executável portátil e SHA256SUMS.txt
+        shell: pwsh
+        env:
+          CODESIGN_PFX_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.CODESIGN_PFX_BASE64 || '' }}
+          CODESIGN_PFX_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.CODESIGN_PFX_PASSWORD || '' }}
+        run: ./tools/installer/empacotar.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Conferir os arquivos, os hashes e as notas da release
+        shell: pwsh
+        run: |
+          ./tools/installer/notas-da-release.ps1 -Dir dist -Version "${{ steps.version.outputs.version }}" -Output "$env:RUNNER_TEMP\notas-da-release.md"
+          Get-Content "$env:RUNNER_TEMP\notas-da-release.md"
+          $files = @(Get-ChildItem dist -File | Sort-Object Name | ForEach-Object Name)
+          $want = @("CleanerPro-Setup-${{ steps.version.outputs.version }}-x64.exe", 'CleanerPro.exe', 'SHA256SUMS.txt') | Sort-Object
+          if (Compare-Object $files $want) { throw "A pasta dist deveria ter exatamente: $($want -join ', '). Tem: $($files -join ', ')" }
+
+      # Instalação silenciosa: só aqui, para o teste. O script se recusa a rodar fora do GitHub Actions.
+      - name: Testar o instalador (instala, confere, abre em modo demo, desinstala)
+        shell: pwsh
+        run: ./tools/installer/testar-instalacao.ps1 -Installer "dist/CleanerPro-Setup-${{ steps.version.outputs.version }}-x64.exe" -Version "${{ steps.version.outputs.version }}"
+
+      - name: Guardar os arquivos da release como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: CleanerPro-${{ steps.version.outputs.version }}
+          path: |
+            dist/CleanerPro-Setup-${{ steps.version.outputs.version }}-x64.exe
+            dist/CleanerPro.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
