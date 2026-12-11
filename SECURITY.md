@@ -14,8 +14,16 @@ opcional. `DISM /ResetBase` é irreversível.
 
 ## Binário não assinado
 
-O `.exe` das releases **não tem assinatura digital**. Confira o hash SHA-256 publicado em cada release
-(`Get-FileHash .\CleanerPro.exe`) ou compile a partir do código-fonte.
+O instalador e o `.exe` das releases **não têm assinatura digital**. Confira o hash SHA-256 de cada um com o
+`SHA256SUMS.txt` publicado na release (`Get-FileHash .\CleanerPro.exe`) ou compile a partir do código-fonte.
+
+## Instalador
+
+O instalador é por conta e não pede administrador: o programa fica em `%LOCALAPPDATA%\Programs\CleanerPro`, uma pasta
+em que a sua própria conta pode escrever, como acontece com o `.exe` portátil guardado em Downloads. Como o CleanerPro
+pede elevação ao abrir, um programa malicioso que já esteja rodando na sua conta poderia trocar esse arquivo e esperar
+você aprovar o UAC. Confira o nome do programa na janela do UAC e, em máquinas compartilhadas ou administradas, prefira
+guardar o `.exe` portátil em uma pasta em que só administradores escrevem.
 
 ## Reportando uma vulnerabilidade
 

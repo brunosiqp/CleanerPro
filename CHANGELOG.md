@@ -11,6 +11,19 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.6.0] - 2026-12-11
+
+### Added
+- **Instalador para Windows** (`CleanerPro-Setup-<versão>-x64.exe`): instala só para a conta atual, sem pedir administrador, com atalho no Menu Iniciar, desinstalador e entrada em "Aplicativos instalados". Não instala mais nada. O `CleanerPro.exe` portátil continua sendo publicado.
+- **Cache do Bonnie Browser** (grupo Navegadores, modo Rápida): páginas, código e shaders de todos os perfis e partições em `%APPDATA%\Bonnie`. Cofre, bancos de dados, sessão salva, cookies, armazenamento local e extensões nunca são tocados.
+- `SHA256SUMS.txt` em cada release, com o hash do instalador e do portátil.
+- O CI gera o instalador, instala em modo silencioso, confere o atalho e a entrada de desinstalação, abre o executável instalado em modo demonstração e desinstala.
+- Modo demonstração: `--exit` fecha o app assim que a janela abre (usado pelo teste do instalador), e o Bonnie Browser aparece na lista em qualquer máquina.
+
+### Changed
+- A release passa a ser criada pelo autor (`gh release create`) com os arquivos gerados e testados pelo CI; o CI não publica mais nada. Passo a passo em `docs/PUBLICAR.md`.
+- O hash publicado mudou de `CleanerPro.exe.sha256` para `SHA256SUMS.txt`.
+
 ## [5.5.0] - 2026-12-08
 
 ### Added
@@ -183,7 +196,8 @@ Script `.bat` com menu no console. Limpeza **rápida** (TEMP, Windows\Temp, TEMP
 WER/CrashDumps, INetCache, cache de Chrome e Edge, DNS e Lixeira) e **completa** (rápida mais
 SoftwareDistribution\Download, Delivery Optimization e `DISM /StartComponentCleanup`), com log e relatório TXT.
 
-[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.5.0...HEAD
+[Não lançado]: https://github.com/brunosiqp/CleanerPro/compare/v5.6.0...HEAD
+[5.6.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.6.0
 [5.5.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.5.0
 [5.4.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.4.0
 [5.3.0]: https://github.com/brunosiqp/CleanerPro/releases/tag/v5.3.0
