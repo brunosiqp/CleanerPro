@@ -109,14 +109,15 @@ public static class CategoryCatalog
         Detect = () => AnyDir(folders)
     };
 
-    private static CleanupCategory Chromium(string id, string name, string userData, string process, bool rootIsProfile = false) => new()
+    private static CleanupCategory Chromium(string id, string name, string userData, string process, bool rootIsProfile = false,
+        Func<string, IEnumerable<string>>? caches = null, string? description = null) => new()
     {
         Id = id,
         Name = name,
-        Description = "Cache de páginas, scripts e shaders de todos os perfis. Senhas, histórico, cookies e favoritos são preservados.",
+        Description = description ?? "Cache de páginas, scripts e shaders de todos os perfis. Senhas, histórico, cookies e favoritos são preservados.",
         Glyph = "",
         Group = CategoryGroup.Browsers,
-        Targets = [new FolderTarget(() => ChromiumCaches(userData, rootIsProfile))],
+        Targets = [new FolderTarget(() => caches is null ? ChromiumCaches(userData, rootIsProfile) : caches(X(userData)))],
         LockingProcesses = [process],
         Detect = () => AnyDir(userData)
     };
@@ -304,6 +305,10 @@ public static class CategoryCatalog
         Chromium("vivaldi", "Vivaldi", @"%LOCALAPPDATA%\Vivaldi\User Data", "vivaldi"),
         Chromium("opera", "Opera", @"%LOCALAPPDATA%\Opera Software\Opera Stable", "opera", rootIsProfile: true),
         Chromium("operagx", "Opera GX", @"%LOCALAPPDATA%\Opera Software\Opera GX Stable", "opera", rootIsProfile: true),
+        // Bonnie guarda cofre, bancos de dados e sessão na mesma pasta: só as pastas de cache conhecidas entram.
+        Chromium("bonnie", "Bonnie Browser", BonnieBrowser.DataRoot, BonnieBrowser.ProcessName,
+            caches: BonnieBrowser.CacheFolders,
+            description: "Cache de páginas, scripts e shaders de todos os perfis. Senhas, histórico, cookies, favoritos e a sessão salva são preservados."),
         new()
         {
             Id = "firefox", Name = "Mozilla Firefox",

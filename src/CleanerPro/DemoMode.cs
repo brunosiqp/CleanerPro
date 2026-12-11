@@ -33,11 +33,16 @@ internal static class DemoMode
             new DiskVolume(@"E:\", "Jogos", 1862 * GB, 233 * GB, VolumeKind.Fixed),
             new DiskVolume(@"F:\", "", 29 * GB, 21 * GB, VolumeKind.Removable)
         ],
-        ["ana", "bruno", "carlos", "marina", "paulo"]);
+        ["ana", "bruno", "carlos", "marina", "paulo"])
+    {
+        // O computador fictício tem o Bonnie Browser: ele aparece na lista mesmo onde não está instalado.
+        AlwaysListed = new HashSet<string> { "bonnie" }
+    };
 
     /// <summary>
     /// Opções para deixar a janela pronta para captura: <c>--page=cleanup|history|dashboard</c>, <c>--analyze</c>,
-    /// <c>--palette</c> e <c>--about</c>.
+    /// <c>--palette</c> e <c>--about</c>. Com <c>--exit</c> o app fecha sozinho assim que a janela termina de abrir
+    /// (usado pelo teste de instalação para conferir que o executável instalado abre).
     /// </summary>
     public static void Apply(MainViewModel vm)
     {
@@ -47,6 +52,7 @@ internal static class DemoMode
         if (_args.Contains("--analyze", StringComparer.OrdinalIgnoreCase)) vm.AnalyzeCommand.Execute(null);
         if (_args.Contains("--palette", StringComparer.OrdinalIgnoreCase)) vm.Palette.IsOpen = true;
         if (_args.Contains("--about", StringComparer.OrdinalIgnoreCase)) vm.ShowAbout = true;
+        if (_args.Contains("--exit", StringComparer.OrdinalIgnoreCase)) System.Windows.Application.Current.Shutdown(0);
     }
 
     /// <summary>Alguns relatórios fictícios, para a tela de Histórico não ficar vazia.</summary>

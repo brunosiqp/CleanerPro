@@ -12,6 +12,12 @@ public sealed record VmEnvironment(
     IReadOnlyList<string> Profiles,
     Func<CancellationToken, Task<UpdateInfo?>>? UpdateCheck = null)
 {
+    /// <summary>
+    /// Categorias listadas mesmo quando o programa não está instalado (pelo <c>Id</c>). Só o modo demo usa,
+    /// para a lista ser a mesma em qualquer computador.
+    /// </summary>
+    public IReadOnlySet<string> AlwaysListed { get; init; } = new HashSet<string>();
+
     /// <summary>Defina CLEANERPRO_NO_UPDATE_CHECK=1 para o app nunca consultar o GitHub.</summary>
     public static VmEnvironment Real() => new(
         VolumeCatalog.Detect,

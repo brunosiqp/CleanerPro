@@ -37,7 +37,7 @@ public sealed partial class MainViewModel : ObservableObject
         _reports = new ReportStore(AppPaths.ReportsDir);
 
         var categories = CategoryCatalog.Build()
-            .Where(c => c.IsAvailable())
+            .Where(c => _env.AlwaysListed.Contains(c.Id) || c.IsAvailable())
             .Select(c => new CategoryViewModel(c))
             .ToList();
         Categories = new ObservableCollection<CategoryViewModel>(categories);

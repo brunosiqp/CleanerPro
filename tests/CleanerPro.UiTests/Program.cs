@@ -124,6 +124,17 @@ static class Tests
             Check(!vm.UpdateAvailable && vm.UpdateCheckTask.IsCompleted, "no network call without an update checker (tests/demo)");
             withUpdate.CheckForUpdateAsync(manual: true).GetAwaiter().GetResult();
             Check(withUpdate.UpdateAvailable, "manual re-check brings the banner back");
+
+            // Bonnie Browser: o modo demo lista a categoria em qualquer máquina, junto dos outros navegadores
+            var demo = new MainViewModel(CleanerPro.DemoMode.Environment);
+            var bonnie = demo.Categories.SingleOrDefault(c => c.Id == "bonnie");
+            Check(bonnie is { Name: "Bonnie Browser" } && bonnie.GroupName == CleanupCategory.GroupDisplayName(CategoryGroup.Browsers),
+                "demo mode lists Bonnie Browser among the browsers");
+            Check(bonnie is { IsSelected: true }, "Bonnie Browser is part of the quick mode, like the other browsers");
+            demo.Palette.Open();
+            Check(demo.Palette.Items.Any(i => i.Title.Contains("Bonnie", StringComparison.OrdinalIgnoreCase)), "demo mode: Bonnie can be found in the command palette");
+            var forced = new MainViewModel(Env(C) with { AlwaysListed = new HashSet<string> { "bonnie" } });
+            Check(forced.Categories.Any(c => c.Id == "bonnie"), "a category can be listed without the program installed");
         }
         catch (Exception ex)
         {

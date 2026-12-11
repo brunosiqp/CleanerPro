@@ -292,6 +292,89 @@ Check(new[] { "riot", "roblox", "minecraft", "zoom", "cursor", "postman", "adobe
 Check(apps.Single(c => c.Id == "adobe_media") is { Risk: RiskLevel.Advanced, Preset: PresetLevel.Manual }, "apps: Adobe media cache is never pre-selected");
 Check(apps.Select(c => c.Id).Distinct().Count() == apps.Count, $"apps: category ids are unique ({apps.Count})");
 
+// Bonnie Browser: só as pastas de cache conhecidas, nos lugares conhecidos (árvore simulada de %APPDATA%\Bonnie)
+var bonnieUser = Path.Combine(baseDir, "bonnieuser");
+var bonnie = Path.Combine(bonnieUser, "AppData", "Roaming", "Bonnie");
+string B(string relative)
+{
+    var file = Path.Combine([bonnie, .. relative.Split('/')]);
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    File.WriteAllText(file, "x");
+    return file;
+}
+string[] bonnieCacheNames = ["Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "ShaderCache"];
+string[] bonnieWorkerCaches = ["Service Worker/CacheStorage", "Service Worker/ScriptCache"];
+string[] bonnieSessions = ["Partitions/persist-profile-default", "Profiles/trabalho", "Profiles/trabalho/Partitions/persist-profile-trabalho", "UserProfiles/u1/Session"];
+var bonnieExpected = new List<string>();
+var bonnieJunk = new List<string>();
+foreach (var name in bonnieCacheNames)
+{
+    bonnieJunk.Add(B(name + "/Cache_Data/f_000001"));
+    bonnieExpected.Add(name);
+}
+foreach (var session in bonnieSessions)
+    foreach (var name in bonnieCacheNames.Concat(bonnieWorkerCaches))
+    {
+        bonnieJunk.Add(B($"{session}/{name}/sub/data_1"));
+        bonnieExpected.Add($"{session}/{name}");
+    }
+string[] bonnieKept =
+[
+    // Dados da pessoa, na raiz e dentro de cada sessão
+    B("vault.json"), B("vault/keys.bin"), B("history.db"), B("history.db-wal"), B("session.json"), B("profiles.json"),
+    B("Preferences"), B("Local State"), B("Network/Cookies"), B("Local Storage/leveldb/000003.log"),
+    B("IndexedDB/https_exemplo_0.indexeddb.leveldb/000004.ldb"), B("Session Storage/000003.log"),
+    B("platform/agent.db"), B("extensions/abc/manifest.json"),
+    B("Partitions/persist-profile-default/Network/Cookies"), B("Partitions/persist-profile-default/Local Storage/leveldb/1.log"),
+    B("Partitions/persist-profile-default/IndexedDB/x/1.ldb"), B("Partitions/persist-profile-default/Service Worker/Database/000003.log"),
+    B("Profiles/trabalho/vault.json"), B("Profiles/trabalho/history.db"), B("Profiles/trabalho/session.json"),
+    B("Profiles/trabalho/Partitions/persist-profile-trabalho/Network/Cookies"),
+    B("UserProfiles/u1/vault.json"), B("UserProfiles/u1/data.db"), B("UserProfiles/u1/session.json"),
+    B("UserProfiles/u1/Session/Network/Cookies"), B("UserProfiles/u1/Session/Local Storage/leveldb/1.log"),
+    B("UserProfiles/u1/Session/Service Worker/Database/000003.log"),
+    // Pastas com nome de cache fora dos lugares conhecidos não entram
+    B("platform/Cache/guardado.bin"), B("extensions/Cache/guardado.bin"), B("vault/Cache/guardado.bin"),
+    B("UserProfiles/u1/Cache/guardado.bin"), B("UserProfiles/u1/platform/Code Cache/guardado.bin"),
+    B("Service Worker/CacheStorage/guardado.bin"), B("Partitions/persist-profile-default/Sessions/Cache/guardado.bin"),
+    B("Profiles/trabalho/extensions/GPUCache/guardado.bin"), B("Outra/Partitions/p/Cache/guardado.bin")
+];
+string BonnieRel(string path) => Path.GetRelativePath(bonnie, path).Replace('\\', '/');
+var bonnieFound = BonnieBrowser.CacheFolders(bonnie).Select(BonnieRel).OrderBy(p => p, StringComparer.Ordinal).ToList();
+var bonnieWanted = bonnieExpected.OrderBy(p => p, StringComparer.Ordinal).ToList();
+Check(bonnieFound.SequenceEqual(bonnieWanted),
+    $"bonnie: exactly the known cache folders are selected ({bonnieFound.Count} of {bonnieWanted.Count}; extra: {string.Join(" | ", bonnieFound.Except(bonnieWanted))}; missing: {string.Join(" | ", bonnieWanted.Except(bonnieFound))})");
+Check(bonnieFound.Count == 8 + 4 * 10, $"bonnie: 8 caches at the root and 10 in each of the 4 sessions ({bonnieFound.Count})");
+Check(!BonnieBrowser.CacheFolders(Path.Combine(baseDir, "sem-bonnie")).Any(), "bonnie: no data folder = nothing selected");
+using (PathUtil.UseProfile(new UserProfileInfo("bonnieuser", bonnieUser, IsCurrent: false)))
+    Check(PathUtil.Expand(BonnieBrowser.DataRoot).Replace('\\', Path.DirectorySeparatorChar) == bonnie, "bonnie: data root is %APPDATA%\\Bonnie of each account");
+
+// A varredura usa a pasta simulada diretamente (nunca a conta real de quem roda os testes).
+var bonnieTarget = new FolderTarget(() => BonnieBrowser.CacheFolders(bonnie));
+var bonnieOptions = new CleanupOptions { AllUsers = false, SkipRecentFiles = false };
+var bonnieScan = bonnieTarget.Execute(new CleanupContext { Options = bonnieOptions, Log = log, DryRun = true }, default);
+Check(bonnieScan.Files == bonnieJunk.Count && bonnieJunk.All(File.Exists), $"bonnie: analysis counts only cache files and deletes nothing ({bonnieScan.Files} of {bonnieJunk.Count})");
+bonnieTarget.Execute(new CleanupContext { Options = bonnieOptions, Log = log }, default);
+Check(bonnieJunk.All(f => !File.Exists(f)), "bonnie: cache files removed in every profile and partition");
+Check(bonnieKept.All(File.Exists), $"bonnie: vault, databases, session, cookies, storage, platform and extensions survive ({bonnieKept.Count(File.Exists)} of {bonnieKept.Length})");
+Check(bonnieExpected.All(d => Directory.Exists(Path.Combine([bonnie, .. d.Split('/')]))), "bonnie: the cache folders themselves are kept");
+if (canLink)
+{
+    // Um link chamado como uma partição, apontando para uma pasta de fora que tem uma subpasta "Cache".
+    Directory.CreateDirectory(Path.Combine(outside, "Cache"));
+    Directory.CreateSymbolicLink(Path.Combine(bonnie, "Partitions", "atalho"), outside);
+    Directory.Delete(Path.Combine(bonnie, "Profiles", "trabalho", "Cache"), true);
+    Directory.CreateSymbolicLink(Path.Combine(bonnie, "Profiles", "trabalho", "Cache"), outside);
+    var linked = BonnieBrowser.CacheFolders(bonnie).Select(BonnieRel).ToList();
+    Check(linked.Count == bonnieWanted.Count - 1 && !linked.Any(p => p.StartsWith("Partitions/atalho", StringComparison.Ordinal)) && !linked.Contains("Profiles/trabalho/Cache"),
+        "bonnie: links inside the data folder are never followed");
+}
+var bonnieCategory = CategoryCatalog.Build().Single(c => c.Id == "bonnie");
+Check(bonnieCategory is { Group: CategoryGroup.Browsers, Preset: PresetLevel.Quick, Risk: RiskLevel.Safe, Name: "Bonnie Browser" }
+    && bonnieCategory.LockingProcesses.SequenceEqual(["Bonnie"]), "bonnie: listed with the other browsers, warns when Bonnie is open");
+var chromeCategory = CategoryCatalog.Build().Single(c => c.Id == "chrome");
+Check(bonnieCategory.Preset == chromeCategory.Preset && bonnieCategory.Risk == chromeCategory.Risk && bonnieCategory.Group == chromeCategory.Group,
+    "bonnie: same mode, risk and group as Chrome");
+
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
 return fail;
