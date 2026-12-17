@@ -44,7 +44,11 @@ public static class VolumeCatalog
             {
                 var root = drive.RootDirectory.FullName;
                 var isSystem = string.Equals(root, systemRoot, StringComparison.OrdinalIgnoreCase);
-                var kind = Classify(drive.DriveType, drive.IsReady, isSystem);
+                // O tipo vem antes do IsReady: perguntar se uma unidade de rede desconectada ou um leitor de CD
+                // está pronto pode prender a thread por vários segundos (às vezes minutos), e elas nunca entram.
+                var type = drive.DriveType;
+                if (!isSystem && type is not (DriveType.Fixed or DriveType.Removable)) continue;
+                var kind = Classify(type, drive.IsReady, isSystem);
                 if (kind is null) continue;
                 var label = string.IsNullOrWhiteSpace(drive.VolumeLabel) ? "" : drive.VolumeLabel;
                 result.Add(new DiskVolume(root, label, drive.TotalSize, drive.AvailableFreeSpace, kind.Value));
@@ -56,6 +60,26 @@ public static class VolumeCatalog
         }
 
         return result.OrderBy(v => v.Kind == VolumeKind.System ? 0 : 1).ThenBy(v => v.Root, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static readonly object CacheLock = new();
+    private static DateTime _cachedAt = DateTime.MinValue;
+    private static IReadOnlyList<DiskVolume> _cached = [];
+
+    /// <summary>
+    /// <see cref="Detect"/> com cache de 10 s. Só para detectar se uma categoria existe: ao abrir, essa pergunta
+    /// é feita uma vez por conta, e num servidor com centenas de contas isso eram centenas de leituras dos discos.
+    /// A limpeza sempre usa <see cref="Detect"/>/<see cref="Selected"/>, sem cache.
+    /// </summary>
+    public static IReadOnlyList<DiskVolume> DetectCached()
+    {
+        lock (CacheLock)
+        {
+            if (DateTime.UtcNow - _cachedAt < TimeSpan.FromSeconds(10)) return _cached;
+            _cached = Detect();
+            _cachedAt = DateTime.UtcNow;
+            return _cached;
+        }
     }
 
     /// <summary>Raiz da unidade de um caminho (ex.: "D:\"), ou nulo se não houver (caminho UNC, relativo…).</summary>

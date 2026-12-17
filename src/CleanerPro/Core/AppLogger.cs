@@ -60,18 +60,26 @@ public sealed class AppLogger
     public void Warning(string message) => Write(LogLevel.Warning, message);
     public void Error(string message) => Write(LogLevel.Error, message);
 
+    /// <summary>Só no arquivo, não na lista de atividade da tela (linhas repetitivas, como pastas vazias).</summary>
+    public void Detail(string message) => Append(new LogEntry(DateTime.Now, LogLevel.Info, message));
+
     public void Write(LogLevel level, string message)
     {
         var entry = new LogEntry(DateTime.Now, level, message);
+        Append(entry);
+        EntryAdded?.Invoke(entry);
+    }
+
+    private void Append(LogEntry entry)
+    {
         lock (_sync)
         {
             try
             {
-                File.AppendAllText(FilePath, $"[{entry.Time:yyyy-MM-dd HH:mm:ss}] [{level.ToString().ToUpperInvariant(),-7}] {message}{Environment.NewLine}");
+                File.AppendAllText(FilePath, $"[{entry.Time:yyyy-MM-dd HH:mm:ss}] [{entry.Level.ToString().ToUpperInvariant(),-7}] {entry.Message}{Environment.NewLine}");
             }
             catch { /* o log nunca deve derrubar a limpeza */ }
         }
-        EntryAdded?.Invoke(entry);
     }
 
     private static void CleanupOldLogs(string directory, int keep)

@@ -16,6 +16,9 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private const int MaxLogEntries = 400;
 
+    /// <summary>A partir de quantas contas a confirmação avisa que a limpeza demora mais (servidores, máquinas compartilhadas).</summary>
+    internal const int ManyProfiles = 20;
+
     private readonly VmEnvironment _env;
     private readonly AppLogger _log;
     private readonly CleanupEngine _engine;
@@ -33,7 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
         ProfileNames = _env.Profiles;
         AppPaths.Ensure();
         _log = new AppLogger(AppPaths.LogsDir);
-        _engine = new CleanupEngine(_log) { PathObserver = p => _latestPath = p };
+        _engine = new CleanupEngine(_log) { PathObserver = OnPathSeen };
         _reports = new ReportStore(AppPaths.ReportsDir);
 
         var categories = CategoryCatalog.Build()
@@ -47,13 +50,14 @@ public sealed partial class MainViewModel : ObservableObject
         CategoriesView = CollectionViewSource.GetDefaultView(Categories);
         CategoriesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CategoryViewModel.GroupName)));
 
-        _log.EntryAdded += entry => Application.Current?.Dispatcher.InvokeAsync(() => AddLog(entry));
+        _log.EntryAdded += QueueLog;
 
         _pathTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _pathTimer.Tick += (_, _) =>
         {
             var p = _latestPath;
             if (p is not null) CurrentPath = p;
+            UpdateHeartbeat();
         };
 
         AnalyzeCommand = new RelayCommand(() => _ = AnalyzeAsync(), () => !IsBusy);
@@ -400,6 +404,7 @@ public sealed partial class MainViewModel : ObservableObject
         StatusTitle = "Analisando";
         ProgressValue = 0;
         _pathTimer.Start();
+        StartTracking();
         _log.Info("Análise iniciada.");
         var clock = Stopwatch.StartNew();
 
@@ -407,15 +412,29 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var options = BuildOptions();
             var list = Categories.ToList();
+            var current = -1;
+            // Criado aqui (thread da tela): os avisos da thread de fundo chegam de volta nela.
+            var step = new Progress<(int Index, double Fraction, string Message)>(s =>
+            {
+                if (s.Index != current) return; // aviso atrasado de uma categoria que já acabou
+                ProgressValue = (s.Index + s.Fraction) * 100.0 / list.Count;
+                StatusDetail = $"{list[s.Index].Name} · {s.Message}";
+                MarkActivity();
+            });
+            IProgress<(int, double, string)> report = step;
+
             for (int i = 0; i < list.Count; i++)
             {
                 var c = list[i];
+                var index = current = i;
+                StatusTitle = $"Analisando · {i + 1} de {list.Count}";
                 StatusDetail = c.Name;
                 ProgressValue = i * 100.0 / list.Count;
+                BeginStep(null);
                 c.State = CategoryState.Scanning;
                 try
                 {
-                    var stats = await _engine.ScanAsync(c.Category, options, ct);
+                    var stats = await _engine.ScanAsync(c.Category, options, ct, (f, m) => report.Report((index, f, m)));
                     c.SetScan(stats);
                 }
                 catch (OperationCanceledException)
@@ -447,6 +466,7 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _pathTimer.Stop();
+            StopTracking();
             _latestPath = null;
             CurrentPath = "";
             IsScanning = false;
@@ -467,8 +487,17 @@ public sealed partial class MainViewModel : ObservableObject
             if (c.Category.Note is { } note) ConfirmWarnings.Add($"{c.Name}: {note}");
             if (c.HasWarning) ConfirmWarnings.Add($"{c.Name} está aberto. Feche-o para uma limpeza completa.");
         }
+        // Previsão: etapas que deixam a barra parada por minutos. Serviços aparecem uma vez só.
+        var slow = Categories.Where(c => c.IsSelected && c.Category.ExpectedDuration is not null)
+            .GroupBy(c => c.Category.ExpectedDuration!)
+            .Select(g => $"Demora: {string.Join(" e ", g.Select(c => c.Name))}. {g.Key}")
+            .ToList();
+        foreach (var line in slow) ConfirmWarnings.Add(line);
         if (AllUsers && ProfileCount > 1)
-            ConfirmWarnings.Add($"Inclui as {ProfileCount} contas da máquina ({ProfileNamesPreview}). Contas conectadas agora podem ter arquivos em uso.");
+            ConfirmWarnings.Add($"Inclui as {ProfileCount} contas da máquina ({ProfileNamesPreview}). Contas conectadas agora podem ter arquivos em uso." +
+                (ProfileCount >= ManyProfiles ? " Com tantas contas, cada categoria passa por todas elas: conte alguns minutos a mais." : ""));
+        if (slow.Count > 0 || (AllUsers && ProfileCount >= ManyProfiles))
+            ConfirmWarnings.Add("Enquanto espera, a tela mostra há quanto tempo a etapa está rodando e avisa se o Windows demorar a responder. Não feche o programa no meio.");
         var chosenDisks = Disks.Where(d => d.IsSelected).ToList();
         if (chosenDisks.Count > 1)
             ConfirmWarnings.Add($"Inclui {chosenDisks.Count} discos: {string.Join(", ", chosenDisks.Select(d => d.Letter))}. A mesma limpeza vale para todos eles.");
@@ -498,6 +527,7 @@ public sealed partial class MainViewModel : ObservableObject
         StatusDetail = "Preparando…";
         foreach (var c in selected) c.State = CategoryState.Queued;
         _pathTimer.Start();
+        StartTracking();
 
         var progress = new Progress<EngineProgress>(OnEngineProgress);
         var mode = PresetDisplay;
@@ -534,6 +564,7 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             _pathTimer.Stop();
+            StopTracking();
             _latestPath = null;
             CurrentPath = "";
             IsCleaning = false;
@@ -542,23 +573,34 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void OnEngineProgress(EngineProgress p)
+    internal void OnEngineProgress(EngineProgress p)
     {
         var vm = p.Category is null ? null : _byId.GetValueOrDefault(p.Category.Id);
         var total = Math.Max(1, p.Total);
+        var cancelling = _cts?.IsCancellationRequested == true; // "Cancelando…" fica no título até o fim
+        MarkActivity();
 
         switch (p.Stage)
         {
             case EngineStage.Preparing:
+                BeginStep(p.Hint);
+                if (!cancelling) StatusTitle = "Preparando";
+                StatusDetail = p.Message;
+                break;
+            case EngineStage.Finishing:
+                BeginStep(p.Hint);
+                if (!cancelling) StatusTitle = "Finalizando";
                 StatusDetail = p.Message;
                 break;
             case EngineStage.CategoryStarted:
+                BeginStep(p.Hint);
                 if (vm is not null) vm.State = CategoryState.Cleaning;
+                if (!cancelling) StatusTitle = $"Limpando · etapa {p.Index + 1} de {total}";
                 StatusDetail = p.Message;
                 ProgressValue = p.Index * 100.0 / total;
                 break;
             case EngineStage.CategoryStep:
-                if (p.Fraction is double f) ProgressValue = (p.Index + f) * 100.0 / total;
+                if (p.Fraction is double f) ProgressValue = (p.Index + Math.Clamp(f, 0, 1)) * 100.0 / total;
                 StatusDetail = $"{p.Category?.Name} · {p.Message}";
                 break;
             case EngineStage.CategoryCompleted:
@@ -849,6 +891,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsBusy));
         OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(TaskbarState));
         RaiseVisuals();
         CommandManager.InvalidateRequerySuggested();
     }

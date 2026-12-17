@@ -36,6 +36,12 @@ public sealed class CleanupCategory
     /// <summary>Aviso exibido na confirmação.</summary>
     public string? Note { get; init; }
 
+    /// <summary>
+    /// Quanto a etapa costuma demorar, quando passa de alguns segundos (ex.: DISM). Aparece na confirmação e
+    /// durante a limpeza, para quem está olhando saber que a barra parada é esperada.
+    /// </summary>
+    public string? ExpectedDuration { get; init; }
+
     /// <summary>Detecta se o programa existe nesta máquina. Nulo = sempre disponível.</summary>
     public Func<bool>? Detect { get; init; }
 
@@ -132,8 +138,13 @@ public sealed class CleanupContext
     public Action<double, string>? ReportStep { get; init; }
 }
 
-public enum EngineStage { Preparing, CategoryStarted, CategoryStep, CategoryCompleted }
+/// <summary>
+/// Preparing: antes das categorias (ponto de restauração, parar serviços). Finishing: depois delas (religar
+/// serviços, medir os discos). Os dois abrem uma etapa nova na tela, como CategoryStarted.
+/// </summary>
+public enum EngineStage { Preparing, CategoryStarted, CategoryStep, CategoryCompleted, Finishing }
 
+/// <param name="Hint">Por que a etapa pode demorar (ex.: "o Windows leva até 45 s para parar um serviço").</param>
 public sealed record EngineProgress(
     int Index,
     int Total,
@@ -142,7 +153,8 @@ public sealed record EngineProgress(
     string Message,
     double? Fraction = null,
     SweepStats? Stats = null,
-    CategoryOutcome Outcome = CategoryOutcome.Success);
+    CategoryOutcome Outcome = CategoryOutcome.Success,
+    string? Hint = null);
 
 public sealed record CategoryResult(CleanupCategory Category, SweepStats Stats, CategoryOutcome Outcome);
 

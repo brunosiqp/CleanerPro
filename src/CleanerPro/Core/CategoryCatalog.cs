@@ -8,6 +8,12 @@ public static class CategoryCatalog
 {
     private static readonly string[] WindowsUpdateServices = ["wuauserv", "bits", "dosvc"];
 
+    internal const string DismDuration =
+        "Costuma levar de 5 a 20 minutos (em servidores, pode passar de 30). O DISM informa o avanço aos saltos, então a barra fica parada por vários minutos.";
+
+    internal const string ServicesDuration =
+        "Os serviços do Windows Update são pausados antes e religados no fim: cada um pode levar até 45 segundos.";
+
     private static readonly string[] ChromiumProfileCaches =
     [
         "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
@@ -54,7 +60,7 @@ public static class CategoryCatalog
     }
 
     private static bool AnyVolume(Func<DiskVolume, IEnumerable<string>> foldersOf) =>
-        VolumeCatalog.Detect().Any(v => foldersOf(v).Any());
+        VolumeCatalog.DetectCached().Any(v => foldersOf(v).Any());
 
     /// <summary>Cache de uma loja de jogos: pastas por conta e/ou do computador.</summary>
     private static CleanupCategory Launcher(string id, string name, string process, params string[] folders) => new()
@@ -255,6 +261,7 @@ public static class CategoryCatalog
             Glyph = "\uE74D", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
             Targets = [new VolumeFolderTarget(DiskLeftovers.WindowsLeftovers) { MinimumAge = TimeSpan.FromDays(10) }],
             Note = "Depois disso não dá para voltar à versão anterior do Windows.",
+            ExpectedDuration = "Windows.old costuma ter centenas de milhares de arquivos: pode levar de 5 a 30 minutos.",
             Detect = () => AnyVolume(DiskLeftovers.WindowsLeftovers)
         },
         new()
@@ -263,7 +270,8 @@ public static class CategoryCatalog
             Description = "Pacotes de atualização já instalados. Os serviços são pausados e religados automaticamente.",
             Glyph = "", Group = CategoryGroup.WindowsUpdate, Preset = PresetLevel.Complete,
             Targets = [new FolderTarget(@"%WINDIR%\SoftwareDistribution\Download")],
-            RequiredStoppedServices = WindowsUpdateServices
+            RequiredStoppedServices = WindowsUpdateServices,
+            ExpectedDuration = ServicesDuration
         },
         new()
         {
@@ -277,7 +285,8 @@ public static class CategoryCatalog
                     @"%ProgramData%\Microsoft\Windows\DeliveryOptimization\Cache",
                     @"%WINDIR%\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")
             ],
-            RequiredStoppedServices = WindowsUpdateServices
+            RequiredStoppedServices = WindowsUpdateServices,
+            ExpectedDuration = ServicesDuration
         },
         new()
         {
@@ -286,7 +295,7 @@ public static class CategoryCatalog
             Glyph = "", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Moderate, Preset = PresetLevel.Complete,
             SizeUnknown = true,
             Targets = [new DismTarget()],
-            Note = "A limpeza de componentes pode levar de 5 a 20 minutos."
+            ExpectedDuration = DismDuration
         },
         new()
         {
@@ -295,7 +304,8 @@ public static class CategoryCatalog
             Glyph = "", Group = CategoryGroup.WindowsUpdate, Risk = RiskLevel.Advanced, Preset = PresetLevel.Manual,
             SizeUnknown = true,
             Targets = [new DismTarget { ResetBase = true }],
-            Note = "IRREVERSÍVEL: atualizações instaladas não poderão mais ser desinstaladas."
+            Note = "IRREVERSÍVEL: atualizações instaladas não poderão mais ser desinstaladas.",
+            ExpectedDuration = DismDuration
         },
 
         // ─────────────────────── NAVEGADORES ───────────────────────

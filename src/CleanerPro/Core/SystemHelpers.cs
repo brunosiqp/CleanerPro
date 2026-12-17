@@ -105,6 +105,15 @@ public static class ProcessRunner
 
 public static class ServiceManager
 {
+    /// <summary>Nome legível para a tela (o nome técnico fica entre parênteses).</summary>
+    public static string DisplayName(string name) => name.ToLowerInvariant() switch
+    {
+        "wuauserv" => "Windows Update (wuauserv)",
+        "bits" => "Transferência Inteligente em Segundo Plano (BITS)",
+        "dosvc" => "Otimização de Entrega (DoSvc)",
+        _ => name
+    };
+
     /// <summary>Para o serviço se estiver em execução. Retorna true se ele foi parado por nós.</summary>
     public static bool StopIfRunning(string name, AppLogger log)
     {

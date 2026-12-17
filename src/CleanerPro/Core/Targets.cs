@@ -63,9 +63,16 @@ internal static class SweepRoots
 {
     public static void Run(IEnumerable<string> roots, SweepSettings settings, CleanupContext ctx, SweepStats stats, CancellationToken ct)
     {
-        foreach (var root in PathUtil.DistinctExistingDirectories(roots))
+        var list = PathUtil.DistinctExistingDirectories(roots).ToList();
+        for (int i = 0; i < list.Count; i++)
         {
+            var root = list[i];
             ct.ThrowIfCancellationRequested();
+
+            // Com "todos os usuários" num servidor a mesma categoria passa por centenas de pastas: a barra anda
+            // por pasta, em vez de ficar parada até a categoria inteira acabar.
+            if (list.Count > 1) ctx.ReportStep?.Invoke((double)i / list.Count, $"pasta {i + 1} de {list.Count}");
+            ctx.ReportPath?.Invoke(root);
 
             // Disco desmarcado pelo usuário: nada nele é analisado nem removido.
             if (!ctx.Options.IncludesPath(root)) continue;
@@ -89,7 +96,13 @@ internal static class SweepRoots
             var before = stats.Bytes;
             FileSweeper.Sweep(effective, settings, ctx, stats, ct);
             if (!ctx.DryRun)
-                ctx.Log.Info($"Processado: {root} ({ByteFormat.Format(stats.Bytes - before)})");
+            {
+                // Pastas vazias vão só para o arquivo de log: num servidor com muitas contas elas eram milhares
+                // de linhas na tela, e a lista de atividade deixava a janela lenta.
+                var freed = stats.Bytes - before;
+                var line = $"Processado: {root} ({ByteFormat.Format(freed)})";
+                if (freed > 0) ctx.Log.Info(line); else ctx.Log.Detail(line);
+            }
         }
     }
 }
@@ -139,8 +152,13 @@ public sealed class FileTarget(params string[] files) : ICleanupTarget
             if (!File.Exists(path) || !ctx.Options.IncludesPath(path)) continue;
             var dir = Path.GetDirectoryName(path);
             if (dir is null) continue;
+            var before = stats.Bytes;
             FileSweeper.ProcessFile(new FileInfo(path), settings, ctx, stats);
-            if (!ctx.DryRun) ctx.Log.Info($"Processado: {path}");
+            if (!ctx.DryRun)
+            {
+                if (stats.Bytes > before) ctx.Log.Info($"Processado: {path}");
+                else ctx.Log.Detail($"Processado: {path} (nada removido)");
+            }
         }
         return stats;
     }

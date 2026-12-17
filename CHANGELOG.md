@@ -11,6 +11,30 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [5.7.0] - 2026-12-17
+
+Correções para a limpeza que "travava" em servidores (relato do NOC) e para a tela parada sem explicar a espera.
+
+### Added
+- **Sinal de vida durante a análise e a limpeza:** a tela mostra há quanto tempo a etapa está rodando, quantos itens já foram verificados e o tempo total, e o título diz em qual etapa está ("Limpando · etapa 4 de 9").
+- **Aviso de espera:** se nada mudar por 20 segundos, aparece um aviso explicando o motivo (etapa sabidamente demorada ou Windows lento para responder) e pedindo para não fechar o programa. Depois de 15 minutos parado (45 nas etapas longas, como o DISM), o aviso sugere cancelar e enviar o arquivo de log.
+- **Previsão antes de começar:** a confirmação lista as etapas demoradas e quanto costumam levar (DISM, Windows.old, serviços do Windows Update) e avisa quando há muitas contas na máquina.
+- Durante as etapas longas, o motivo da demora fica visível abaixo da barra.
+- Progresso no ícone da barra de tarefas do Windows (amarelo enquanto espera o Windows responder), para acompanhar com a janela minimizada.
+
+### Changed
+- A barra anda dentro de cada categoria, pasta por pasta (ex.: "Temporários dos usuários · pasta 37 de 212"), em vez de ficar parada até a categoria inteira acabar. Com "todos os usuários" num servidor, eram centenas de pastas sem nenhum avanço na tela.
+- Religar os serviços do Windows Update e medir o espaço liberado no fim agora aparecem na tela ("Finalizando · Religando o serviço…"); antes a barra ficava em 100% sem explicação por até 2 minutos.
+- O log registra quanto tempo cada categoria levou.
+- O DISM deixou de repetir o aviso de duração (aparecia como nota e de novo na tela).
+
+### Fixed
+- **Janela travando com muitas contas:** cada pasta vazia de cada conta virava uma linha na lista de Atividade, e milhares de linhas deixavam a janela sem responder. Pastas vazias agora vão só para o arquivo de log, e a lista recebe as linhas em lotes, abaixo da prioridade de cliques e desenho.
+- **Travamento ao ler os discos:** o app perguntava se unidades de rede e leitores de CD estavam prontos antes de descartá-las; com uma unidade de rede desconectada isso podia prender o app por muito tempo, ao abrir e no começo e no fim da limpeza.
+- Ao abrir num servidor com muitas contas, os discos eram relidos uma vez por conta para decidir quais categorias aparecem; agora são lidos uma vez.
+- O caminho exibido na tela era o último arquivo da etapa anterior até chegar um novo; no DISM, que não informa arquivos, ele ficava ali a etapa toda e parecia que o app tinha travado nele.
+- Pastas grandes e pastas só com arquivos recentes não mostravam atividade enquanto eram percorridas.
+
 ## [5.6.0] - 2026-12-11
 
 ### Added

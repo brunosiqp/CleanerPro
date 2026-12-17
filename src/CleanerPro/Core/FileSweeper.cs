@@ -33,6 +33,10 @@ internal static class FileSweeper
 
     private static void SweepDirectory(DirectoryInfo dir, SweepSettings s, CleanupContext ctx, SweepStats stats, CancellationToken ct)
     {
+        // Listar uma pasta com centenas de milhares de arquivos leva tempo: a tela mostra qual é, em vez de
+        // continuar no último arquivo e parecer travada.
+        ctx.ReportPath?.Invoke(dir.FullName);
+
         List<FileSystemInfo> entries;
         try
         {
@@ -81,6 +85,9 @@ internal static class FileSweeper
         // Categoria do IIS: só logs. Demais categorias: nunca logs do IIS.
         if (IisLogs.IsProtectedFile(file.Name) != s.OnlyIisLogs) return;
 
+        // Avisado antes do filtro de idade: uma pasta só com arquivos recentes também é trabalho em andamento.
+        ctx.ReportPath?.Invoke(file.FullName);
+
         if (IsRecent(file, s.CutoffUtc))
         {
             stats.SkippedRecent++;
@@ -90,8 +97,6 @@ internal static class FileSweeper
         long length;
         try { length = file.Length; }
         catch { length = 0; }
-
-        ctx.ReportPath?.Invoke(file.FullName);
 
         if (ctx.DryRun)
         {

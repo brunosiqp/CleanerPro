@@ -166,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File tools\installer\empacotar.ps1
 
 O passo a passo de uma versão nova está em [docs/PUBLICAR.md](docs/PUBLICAR.md).
 
-Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (112) rodam em qualquer sistema:
+Também abre no Visual Studio 2022 pelo `CleanerPro.sln`. Os testes do motor (127) rodam em qualquer sistema:
 
 ```bat
 dotnet run --project tests/CleanerPro.CoreTests -c Release

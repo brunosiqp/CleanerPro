@@ -18,6 +18,9 @@ public sealed record VmEnvironment(
     /// </summary>
     public IReadOnlySet<string> AlwaysListed { get; init; } = new HashSet<string>();
 
+    /// <summary>Relógio do aviso de espera; os testes trocam por um relógio que eles mesmos avançam.</summary>
+    public Func<DateTime> Clock { get; init; } = () => DateTime.UtcNow;
+
     /// <summary>Defina CLEANERPRO_NO_UPDATE_CHECK=1 para o app nunca consultar o GitHub.</summary>
     public static VmEnvironment Real() => new(
         VolumeCatalog.Detect,

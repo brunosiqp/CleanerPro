@@ -375,9 +375,78 @@ var chromeCategory = CategoryCatalog.Build().Single(c => c.Id == "chrome");
 Check(bonnieCategory.Preset == chromeCategory.Preset && bonnieCategory.Risk == chromeCategory.Risk && bonnieCategory.Group == chromeCategory.Group,
     "bonnie: same mode, risk and group as Chrome");
 
+// ── 5.7: sinais de vida durante a limpeza ──
+{
+    // Várias pastas na mesma categoria: a barra anda por pasta e nunca volta.
+    var many = Path.Combine(baseDir, "progresso");
+    var roots = Enumerable.Range(1, 4).Select(i => Path.Combine(many, $"conta{i}")).ToList();
+    foreach (var r in roots) { Directory.CreateDirectory(r); File.WriteAllText(Path.Combine(r, "x.tmp"), "x"); }
+    var steps = new List<(double F, string M)>();
+    var seen = new List<string>();
+    var ctx = new CleanupContext { Options = new CleanupOptions(), Log = log, DryRun = true, ReportStep = (f, m) => steps.Add((f, m)), ReportPath = seen.Add };
+    new FolderTarget(roots.ToArray()).Execute(ctx, default);
+    Check(steps.Count == 4 && steps[0].M == "pasta 1 de 4" && steps[3].M == "pasta 4 de 4", $"progress: one step per folder ({string.Join(" | ", steps.Select(s => s.M))})");
+    Check(steps.Zip(steps.Skip(1)).All(p => p.Second.F > p.First.F) && steps.All(s => s.F is >= 0 and < 1), "progress: fractions only go up, inside 0..1");
+    Check(seen.Any(p => p.EndsWith("x.tmp", StringComparison.OrdinalIgnoreCase)) && seen.Any(p => p.EndsWith("conta1", StringComparison.OrdinalIgnoreCase)),
+        "progress: folders and files are reported while working");
+
+    // Dois alvos na mesma categoria: cada um fica com a sua metade.
+    var mapped = new List<double>();
+    var baseCtx = new CleanupContext { Options = new CleanupOptions(), Log = log, ReportStep = (f, _) => mapped.Add(f) };
+    CleanupEngine.ForTarget(baseCtx, 0, 2).ReportStep!(0.5, "");
+    CleanupEngine.ForTarget(baseCtx, 1, 2).ReportStep!(0.0, "");
+    CleanupEngine.ForTarget(baseCtx, 1, 2).ReportStep!(2.0, "");
+    Check(mapped.SequenceEqual([0.25, 0.5, 1.0]), $"progress: each target gets its share of the category ({string.Join(", ", mapped)})");
+    Check(ReferenceEquals(CleanupEngine.ForTarget(baseCtx, 0, 1), baseCtx), "progress: a single target reports as is");
+
+    // Arquivos recentes também contam como atividade (antes a tela ficava parada numa pasta só de recentes).
+    var fresh = Path.Combine(baseDir, "recentes"); Directory.CreateDirectory(fresh);
+    File.WriteAllText(Path.Combine(fresh, "novo.tmp"), "x");
+    var freshSeen = new List<string>();
+    new FolderTarget(fresh) { UseRecentFilter = true }.Execute(
+        new CleanupContext { Options = new CleanupOptions { SkipRecentFiles = true }, Log = log, DryRun = true, ReportPath = freshSeen.Add }, default);
+    Check(freshSeen.Any(p => p.EndsWith("novo.tmp", StringComparison.OrdinalIgnoreCase)), "progress: skipped recent files still show activity");
+
+    // Pastas vazias só no arquivo de log, não na tela.
+    var quietLog = new AppLogger(Path.Combine(baseDir, "logs_detalhe"));
+    var shown = new List<string>();
+    quietLog.EntryAdded += e => shown.Add(e.Message);
+    var empty = Path.Combine(baseDir, "vazia"); Directory.CreateDirectory(empty);
+    var full = Path.Combine(baseDir, "cheia"); Directory.CreateDirectory(full);
+    File.WriteAllText(Path.Combine(full, "velho.tmp"), new string('x', 100));
+    new FolderTarget(empty, full).Execute(new CleanupContext { Options = new CleanupOptions { SkipRecentFiles = false }, Log = quietLog }, default);
+    var fileText = File.ReadAllText(quietLog.FilePath);
+    Check(!shown.Any(m => m.Contains("vazia")) && shown.Any(m => m.Contains("cheia")), "log: empty folders stay off the screen, folders with something freed are shown");
+    Check(fileText.Contains("vazia") && fileText.Contains("cheia"), "log: the file still lists every folder");
+
+    // Engine: avisa quando está medindo o resultado, e etapas lentas trazem o motivo.
+    var engine = new CleanupEngine(log);
+    var reports = new List<EngineProgress>();
+    var sync = new SyncProgress<EngineProgress>(reports.Add);
+    var cat = new CleanupCategory { Id = "t", Name = "Teste", Description = "", Glyph = "", Group = CategoryGroup.System, Targets = [new FolderTarget(roots.ToArray())], ExpectedDuration = "demora" };
+    engine.CleanAsync([cat], new CleanupOptions(), sync, default).GetAwaiter().GetResult();
+    Check(reports.Any(r => r.Stage == EngineStage.CategoryStarted && r.Hint == "demora"), "engine: a slow category carries its expected duration");
+    Check(reports.Count(r => r.Stage == EngineStage.CategoryStep) == 4, "engine: steps inside the category reach the screen");
+    Check(reports.Last().Stage == EngineStage.Finishing, "engine: the last thing reported is the final measuring, not a silent wait");
+
+    var cat57 = CategoryCatalog.Build();
+    Check(cat57.Single(c => c.Id == "dism").ExpectedDuration is { } d1 && d1.Contains("20 minutos") && cat57.Single(c => c.Id == "dism").Note is null,
+        "catalog: DISM warns how long it takes (once, not twice)");
+    Check(cat57.Where(c => c.RequiredStoppedServices.Count > 0).All(c => c.ExpectedDuration is not null), "catalog: categories that stop services say so");
+    Check(ServiceManager.DisplayName("wuauserv").Contains("Windows Update") && ServiceManager.DisplayName("xyz") == "xyz", "services get readable names");
+    Check(Durations.Short(TimeSpan.FromSeconds(8)) == "8 s" && Durations.Short(TimeSpan.FromSeconds(125)) == "2 min 05 s"
+        && Durations.Short(TimeSpan.FromMinutes(63)) == "1 h 03 min", "durations read naturally");
+}
+
 Directory.Delete(baseDir, true);
 Console.WriteLine(fail == 0 ? "\nALL TESTS PASSED" : $"\n{fail} FAILED");
 return fail;
+
+/// <summary>IProgress síncrono: o Progress&lt;T&gt; do .NET entrega depois, em outra thread.</summary>
+sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
+{
+    public void Report(T value) => onReport(value);
+}
 
 sealed class FakeHttp(System.Net.HttpStatusCode? code, string body) : HttpMessageHandler
 {

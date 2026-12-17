@@ -135,6 +135,63 @@ static class Tests
             Check(demo.Palette.Items.Any(i => i.Title.Contains("Bonnie", StringComparison.OrdinalIgnoreCase)), "demo mode: Bonnie can be found in the command palette");
             var forced = new MainViewModel(Env(C) with { AlwaysListed = new HashSet<string> { "bonnie" } });
             Check(forced.Categories.Any(c => c.Id == "bonnie"), "a category can be listed without the program installed");
+
+            // ── 5.7: sinais de vida e aviso de espera ──
+            var now = new DateTime(2026, 12, 17, 9, 10, 0, DateTimeKind.Utc);
+            var live = new MainViewModel(Env(C) with { Clock = () => now });
+            Check(live.ActivityText == "" && !live.IsStalled, "no activity line while idle");
+            live.StartTracking();
+            Check(live.ActivityText.StartsWith("0 s nesta etapa") && !live.IsStalled, $"activity line appears when work starts ({live.ActivityText})");
+            now = now.AddSeconds(25);
+            live.UpdateHeartbeat();
+            Check(live.ActivityText.StartsWith("25 s nesta etapa"), $"step clock keeps running even when nothing moves ({live.ActivityText})");
+            Check(live.IsStalled && live.StallText.Contains("25 s") && live.StallText.Contains("não feche"), $"after 20 s quiet, the screen explains the wait ({live.StallText})");
+            live.MarkActivity();
+            live.UpdateHeartbeat();
+            Check(!live.IsStalled, "any activity clears the waiting notice");
+
+            typeof(MainViewModel).GetProperty(nameof(MainViewModel.CurrentPath))!.GetSetMethod(true)!.Invoke(live, [@"C:\Users\ana\AppData\Local\Temp\velho.tmp"]);
+            var dismVm = live.Categories.Single(c => c.Id == "dism");
+            live.OnEngineProgress(new EngineProgress(1, 5, dismVm.Category, EngineStage.CategoryStarted, dismVm.Name, Hint: dismVm.Category.ExpectedDuration));
+            Check(live.StatusTitle == "Limpando · etapa 2 de 5", $"title says which step of how many ({live.StatusTitle})");
+            Check(live.CurrentPath == "", "the last file of the previous step is not left on screen");
+            Check(live.HasStepHint && live.StepHint.Contains("20 minutos"), "a slow step says up front how long it usually takes");
+            now = now.AddMinutes(16);
+            live.UpdateHeartbeat();
+            Check(live.IsStalled && live.StallText.Contains("esperado") && !live.StallText.Contains("Cancelar"), "a known slow step does not suggest giving up at 16 min");
+            Check(live.ActivityText.Contains("no total"), $"total time shows once there is more than one step ({live.ActivityText})");
+            now = now.AddMinutes(30);
+            live.UpdateHeartbeat();
+            Check(live.StallText.Contains("Cancelar") && live.StallText.Contains("log"), "after 45 min quiet even a slow step suggests sending the log");
+
+            var tempVm = live.Categories.Single(c => c.Id == "temp_user");
+            live.OnEngineProgress(new EngineProgress(2, 5, tempVm.Category, EngineStage.CategoryStarted, tempVm.Name));
+            Check(!live.IsStalled && !live.HasStepHint, "a new step starts with a clean slate");
+            live.OnEngineProgress(new EngineProgress(2, 5, tempVm.Category, EngineStage.CategoryStep, "pasta 3 de 10", 0.5));
+            Check(Math.Abs(live.ProgressValue - 50) < 0.01 && live.StatusDetail == $"{tempVm.Name} · pasta 3 de 10",
+                $"bar moves inside a category ({live.ProgressValue:0.0}%, {live.StatusDetail})");
+            now = now.AddMinutes(16);
+            live.UpdateHeartbeat();
+            Check(live.StallText.Contains("demorando para responder") && live.StallText.Contains("Cancelar"), "an unexpected long wait explains and suggests sending the log");
+            live.OnEngineProgress(new EngineProgress(5, 5, null, EngineStage.Finishing, "Religando o serviço Windows Update (wuauserv)…", Hint: CleanupEngine.ServiceHint));
+            Check(live.StatusTitle == "Finalizando" && live.StatusDetail.StartsWith("Religando") && live.HasStepHint && !live.IsStalled,
+                "restarting services at the end is shown, not a silent 100%");
+            Check(live.TaskbarState == System.Windows.Shell.TaskbarItemProgressState.None, "taskbar shows nothing while the app is idle");
+
+            // Previsão na confirmação
+            var confirm = new MainViewModel(Env(C));
+            foreach (var id in new[] { "dism", "wu_download", "delivery_opt" }) confirm.Categories.Single(c => c.Id == id).IsSelected = true;
+            confirm.RequestCleanCommand.Execute(null);
+            Check(confirm.ConfirmWarnings.Any(w => w.StartsWith("Demora:") && w.Contains("Componentes antigos") && w.Contains("20 minutos")),
+                "confirmation predicts the slow DISM step");
+            Check(confirm.ConfirmWarnings.Count(w => w.Contains("serviços do Windows Update")) == 1
+                && confirm.ConfirmWarnings.Any(w => w.Contains("Downloads do Windows Update e Otimização de Entrega")),
+                "categories that share the same wait are announced together, once");
+            Check(confirm.ConfirmWarnings.Any(w => w.Contains("Não feche o programa")), "confirmation explains the screen will keep reporting while waiting");
+            var server = new MainViewModel(new VmEnvironment(() => [C], Enumerable.Range(1, 40).Select(i => $"usuario{i}").ToList()));
+            server.Categories.First(c => c.Id == "temp_user").IsSelected = true;
+            server.RequestCleanCommand.Execute(null);
+            Check(server.ConfirmWarnings.Any(w => w.Contains("40 contas") && w.Contains("minutos a mais")), "many accounts: confirmation says it will take longer");
         }
         catch (Exception ex)
         {
